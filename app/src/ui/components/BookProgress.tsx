@@ -19,6 +19,12 @@ function loadSize(): string {
   }
 }
 
+/** What a chapter still needs: "1,250 to go", or "Done" once it reaches its target. */
+export function wordsLeft(words: number, target: number): string {
+  const left = target - words;
+  return left > 0 ? `${left.toLocaleString()} to go` : 'Done';
+}
+
 /** "12,000" or "12000" or "12k" → 12000; blank → undefined (no target). */
 export function parseTarget(v: string): number | undefined | null {
   const t = v.trim().toLowerCase().replace(/[,\s]/g, '');
@@ -156,6 +162,7 @@ export function BookProgress({ projectId, book, tree, wordlog }: { projectId: st
                           <div style={{ width: `${pct(words[i], c.targetWords)}%` }} />
                         </div>
                       ) : null}
+                      {c.targetWords ? <span className="target-left">{wordsLeft(words[i], c.targetWords)}</span> : null}
                     </div>
                   </td>
                   <td className="num">{pages.perChapter[i] || '—'}</td>

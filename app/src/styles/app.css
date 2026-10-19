@@ -3556,6 +3556,13 @@ code.path {
   min-width: 40px;
   margin: 0;
 }
+.chapter-targets .target-left {
+  font-size: 0.8rem;
+  color: var(--text-2);
+  white-space: nowrap;
+  min-width: 5.5em;
+  text-align: right;
+}
 .chapter-targets .target-input input {
   width: 6.5em;
   padding: 0.15rem 0.35rem;

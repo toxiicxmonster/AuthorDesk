@@ -1,5 +1,5 @@
 import { calendarWeeks, estimatePages, evenChapterTarget, PAGE_SIZES, projectFinish, recentDays, writingStreak } from '../src/domain/targets';
-import { parseTarget } from '../src/ui/components/BookProgress';
+import { parseTarget, wordsLeft } from '../src/ui/components/BookProgress';
 
 const today = new Date(2026, 9, 14, 15, 0); // Wed 14 Oct 2026
 const logOf = (entries: [number, number][]) => Object.fromEntries(entries.map(([ago, n]) => [recentDays(ago + 1, today)[0], n]));
@@ -89,5 +89,13 @@ describe('targets', () => {
     expect(weeks).toHaveLength(12);
     expect(weeks[0][0]).toBe('2026-07-27'); // a Monday
     expect(weeks[11]).toEqual(['2026-10-12', '2026-10-13', '2026-10-14', null, null, null, null]);
+  });
+});
+
+describe('wordsLeft', () => {
+  it('shows the words a chapter still needs, or Done', () => {
+    expect(wordsLeft(750, 2000)).toBe(`${(1250).toLocaleString()} to go`);
+    expect(wordsLeft(2000, 2000)).toBe('Done');
+    expect(wordsLeft(2400, 2000)).toBe('Done');
   });
 });
