@@ -48,8 +48,8 @@ export const BUILTIN_THEMES: ThemeDef[] = [
     id: 'writing-desk',
     name: 'Writing Desk',
     builtIn: true,
-    // Classic: an old honey-oak desk, writing paper, cream stationery, ink and an oxblood leather blotter.
-    colors: { background: '#c49a68', panel: '#f4ecdb', page: '#fcf8ee', text: '#2e2218', accent: '#7b2d26' },
+    // Rustic: a knotty spruce desk, writing paper, cream stationery, ink and a pine-green accent.
+    colors: { background: '#d6ba8a', panel: '#f5eedd', page: '#fcf8ee', text: '#2e2218', accent: '#2f5a37' },
     background: { image: './themes/writing-desk.svg', mode: 'repeat', fade: 10 },
   },
   {

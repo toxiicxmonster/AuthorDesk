@@ -246,34 +246,44 @@ def heart(c, op, s=1.0):
     return f'<path transform="scale({s:.2f})" d="M0 4C-4-1-10 1-8 6L0 13 8 6C10 1 4-1 0 4Z" fill="{c}" fill-opacity="{op}"/>'
 
 def writing_desk():
-    # Honey-oak planks with flowing grain and the odd knot; seamless (grain periods divide the width).
+    # Rustic spruce boards: pale knotty spruce with strong wavy grain, dark knots, weathering scratches and
+    # nail heads at the ends; seamless (grain periods divide the width).
     rnd = random.Random(3)
     W, H = 320, 240
     rows = 4
     rh = H / rows
-    tones = ['#c99f6c', '#c39563', '#cda574', '#bf9160']
+    tones = ['#d9bf8f', '#cfb281', '#dcc597', '#d3b685']
     parts = []
     for r in range(rows):
         y0 = r * rh
         parts.append(f'<rect x="0" y="{y0:.1f}" width="{W}" height="{rh:.1f}" fill="{tones[r % len(tones)]}"/>')
-        for g in range(7):
-            yy = y0 + 5 + g * (rh - 10) / 6 + rnd.uniform(-2, 2)
-            k = rnd.choice([1, 2])
-            amp = rnd.uniform(1.5, 4)
+        for g in range(9):
+            yy = y0 + 4 + g * (rh - 8) / 8 + rnd.uniform(-2, 2)
+            k = rnd.choice([1, 2, 3])
+            amp = rnd.uniform(2, 5)
             ph = rnd.uniform(0, math.tau)
             d = 'M' + ' L'.join(f'{x:.1f} {yy + amp*math.sin(math.tau*k*x/W + ph):.1f}' for x in range(0, W + 1, 8))
-            parts.append(f'<path d="{d}" fill="none" stroke="#8a5e34" stroke-opacity="{rnd.uniform(.12, .25):.2f}" stroke-width="{rnd.uniform(.6, 1.4):.1f}"/>')
-        # a knot now and then
-        if r % 2 == 0:
+            parts.append(f'<path d="{d}" fill="none" stroke="#8b5f2e" stroke-opacity="{rnd.uniform(.18, .34):.2f}" stroke-width="{rnd.uniform(.6, 1.6):.1f}"/>')
+        # spruce is knotty: one or two dark knots on every board, with the grain ringing round them
+        for _ in range(rnd.choice([1, 2])):
             kx = rnd.uniform(20, W - 20)
-            ky = y0 + rh / 2 + rnd.uniform(-6, 6)
-            knot = ''.join(f'<ellipse cx="0" cy="0" rx="{4+i*3}" ry="{2+i*1.5:.1f}" fill="none" stroke="#7a4f2a" stroke-opacity="{.3-i*.06:.2f}" stroke-width=".8"/>' for i in range(4))
+            ky = y0 + rh / 2 + rnd.uniform(-8, 8)
+            rx = rnd.uniform(3, 5)
+            knot = (f'<ellipse cx="0" cy="0" rx="{rx:.1f}" ry="{rx*.7:.1f}" fill="#6b3f1d" fill-opacity=".75"/>'
+                    + ''.join(f'<ellipse cx="0" cy="0" rx="{rx+2+i*3:.1f}" ry="{rx*.7+1+i*1.6:.1f}" fill="none" stroke="#7a4b22" stroke-opacity="{.4-i*.08:.2f}" stroke-width=".9"/>' for i in range(4)))
             parts.append(wrapped(W, H, kx, ky, knot))
-        # plank seams: the long edge and an end joint
-        parts.append(f'<rect x="0" y="{y0:.1f}" width="{W}" height="1.2" fill="#6e4726" fill-opacity=".35"/>')
+        # weathering: a few light scratches
+        for _ in range(3):
+            sx, sy = rnd.uniform(0, W - 30), y0 + rnd.uniform(4, rh - 4)
+            parts.append(f'<path d="M{sx:.1f} {sy:.1f} l{rnd.uniform(12, 28):.1f} {rnd.uniform(-2, 2):.1f}" stroke="#f3e4c4" stroke-opacity=".45" stroke-width=".7"/>')
+        # plank seams: a dark gap on the long edge, and an end joint with a pair of nail heads either side
+        parts.append(f'<rect x="0" y="{y0:.1f}" width="{W}" height="2" fill="#4f3218" fill-opacity=".55"/>')
         jx = rnd.uniform(30, W - 30)
-        parts.append(f'<rect x="{jx:.1f}" y="{y0:.1f}" width="1.2" height="{rh:.1f}" fill="#6e4726" fill-opacity=".3"/>')
-    tile('writing-desk.svg', W, H, '#c49a68', ''.join(parts))
+        parts.append(f'<rect x="{jx:.1f}" y="{y0:.1f}" width="1.6" height="{rh:.1f}" fill="#4f3218" fill-opacity=".5"/>')
+        for nx in (jx - 6, jx + 7.6):
+            for ny in (y0 + 10, y0 + rh - 10):
+                parts.append(f'<circle cx="{nx:.1f}" cy="{ny:.1f}" r="1.7" fill="#4a4038" fill-opacity=".8"/><circle cx="{nx - .5:.1f}" cy="{ny - .5:.1f}" r=".6" fill="#a39689" fill-opacity=".7"/>')
+    tile('writing-desk.svg', W, H, '#d6ba8a', ''.join(parts))
 
 def fantasy():
     # Enchanted forest at night: gold sparkles, crescent moons and little runes on deep emerald.
