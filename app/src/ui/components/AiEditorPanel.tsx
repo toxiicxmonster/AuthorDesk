@@ -3,9 +3,9 @@ import type { Editor } from '@tiptap/core';
 import { useEditorCtx } from '../../editor/EditorContext';
 import { collectTextBlocks } from '../../editor/blocks';
 import { AiError, chat, fetchAiStatus, warmUpAi, type AiStatus } from '../../ai/aiEditor';
-import { TONES, buildMessages, type AiTask, type AiTaskId } from '../../ai/prompts';
+import { TONES, VIVID_FOCUS, buildMessages, type AiTask, type AiTaskId } from '../../ai/prompts';
 import { SCAN_FIELDS, findDetailsWithAi, type FoundDetail } from '../../ai/characterDetails';
-import { CHARACTER_FIELD_LABELS, charactersIn } from '../../ai/characterContext';
+import { CHARACTER_FIELD_LABELS, charactersIn, worldContextFor } from '../../ai/characterContext';
 import { useSettings } from '../../storage/settings';
 import { db } from '../../storage/db';
 import { updateRecord } from '../../storage/repo';
@@ -19,7 +19,7 @@ import { textAt, type TextAnchor } from '../../editor/aiApply';
 /**
  * Side panel → AI Editor. Each version has a "Use" button that puts it in place of the passage it was written for
  * (one undoable step, only if that passage is unchanged); nothing reaches the book without that click.
- * Character notes aren't used here: writing in a character's voice lives in the Dialogue tab.
+ * Character notes aren't used here (except as World facts for "More vivid"): writing in a character's voice lives in the Dialogue tab.
  * Replacements go through editor/aiApply.ts; this file may not call the editor's commands itself (ESLint enforces it).
  */
 
@@ -78,6 +78,7 @@ export function AiEditorPanel({ projectId }: { projectId: string }) {
   const [passage, setPassage] = useState<Passage>({ text: '', context: '', focus: null, anchor: null });
   const [pinned, setPinned] = useState(false);
   const [tone, setTone] = useState<string>(TONES[2]);
+  const [sense, setSense] = useState<string>(VIVID_FOCUS[0]);
   const [question, setQuestion] = useState('');
   const [results, setResults] = useState<Result[]>([]);
   const [scan, setScan] = useState<{ busy: boolean; found: FoundDetail[] | null }>({ busy: false, found: null });
@@ -126,16 +127,21 @@ export function AiEditorPanel({ projectId }: { projectId: string }) {
     const ctrl = new AbortController();
     abort.current = ctrl;
     const id = nextId.current++;
-    const extra = task.id === 'tone' ? tone : task.id === 'ask' ? question.trim() : p.focus ? `“${p.focus}”` : '';
+    const extra = task.id === 'tone' ? tone : task.id === 'vivid' ? sense : task.id === 'ask' ? question.trim() : p.focus ? `“${p.focus}”` : '';
     setResults((rs) => [{ id, task, extra, passage: p, original: p.text, anchor: p.anchor, focus: p.focus, text: '', done: false, error: null }, ...rs].slice(0, 20));
     const patch = (x: Partial<Result>) => setResults((rs) => rs.map((r) => (r.id === id ? { ...r, ...x } : r)));
     try {
-      const intendedTone = task.id === 'tone-read' ? await intendedToneOf(route.view === 'write' ? route.itemId : null) : undefined;
-      const text = await chat(buildMessages(task, { text: p.text, context: p.context, tone, question, focus: p.focus, toTense: p.toTense, intendedTone }), {
+      const sceneId = route.view === 'write' ? route.itemId : null;
+      const intendedTone = task.id === 'tone-read' ? await intendedToneOf(sceneId) : undefined;
+      // "More vivid" draws on the World notes for the place and anything named, so new detail fits the story.
+      const world = task.id === 'vivid' ? worldContextFor(`${p.text}
+${p.context}`, refs, sceneId ? (await db.scenes.get(sceneId))?.locationId : null) : undefined;
+      const text = await chat(buildMessages(task, { text: p.text, context: p.context, tone, question, focus: p.focus, toTense: p.toTense, intendedTone, sense, world }), {
         signal: ctrl.signal,
         // A fix for one flagged word should change as little as possible.
         temperature: p.focus ? Math.min(settings.aiTemperature, 0.25) : settings.aiTemperature,
-        maxTokens: Math.min(2400, 200 + Math.ceil(p.text.length / 3) * (task.request ?? task.versions)),
+        // "More vivid" answers run up to twice the passage's length.
+        maxTokens: Math.min(task.id === 'vivid' ? 3200 : 2400, 200 + Math.ceil(p.text.length / 3) * (task.request ?? task.versions) * (task.id === 'vivid' ? 2.2 : 1)),
         onText: (t) => patch({ text: t }),
       });
       patch({ text, done: true });
@@ -235,6 +241,16 @@ export function AiEditorPanel({ projectId }: { projectId: string }) {
               </button>
             );
           })}
+        </div>
+        <div className="ai-pair" title="Richer description, so the reader can picture it">
+          <select value={sense} onChange={(e) => setSense(e.target.value)} aria-label="What to bring out">
+            {VIVID_FOCUS.map((f) => (
+              <option key={f}>{f}</option>
+            ))}
+          </select>
+          <button disabled={!passage.text} onClick={() => void run(taskById('vivid'))}>
+            More vivid
+          </button>
         </div>
         <form
           className="ai-ask"

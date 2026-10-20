@@ -20,3 +20,24 @@ export function toCharacterContext(r: ReferenceEntry): CharacterContext {
   if (r.summary?.trim()) notes.Summary = r.summary;
   return { name: r.name, aliases: r.aliases, notes };
 }
+
+/** Kinds of World entry that describe something the reader can picture (for "More vivid"). */
+const PICTURABLE = new Set(['character', 'location', 'item', 'faction', 'species']);
+
+/**
+ * World entries for "More vivid": the scene's location, plus the people, places and things named in the passage
+ * (or the paragraphs around it), with their notes trimmed so the prompt stays small.
+ */
+export function worldContextFor(text: string, refs: readonly ReferenceEntry[], locationId?: string | null): CharacterContext[] {
+  const live = refs.filter((r) => !r.archivedAt && PICTURABLE.has(r.type));
+  const named = charactersIn(text, live);
+  const place = locationId ? live.find((r) => r.id === locationId) : undefined;
+  const picked = place && !named.includes(place) ? [place, ...named] : named;
+  return picked.slice(0, 8).map((r) => {
+    const labels = Object.fromEntries((REFERENCE_TEMPLATES[r.type] ?? []).map((f) => [f.key, f.label]));
+    const notes: Record<string, string> = {};
+    if (r.summary?.trim()) notes.Summary = r.summary.slice(0, 300);
+    for (const [k, v] of Object.entries(r.fields)) if (v?.trim()) notes[labels[k] ?? k] = v.slice(0, 300);
+    return { name: r.name, aliases: r.aliases, notes };
+  });
+}

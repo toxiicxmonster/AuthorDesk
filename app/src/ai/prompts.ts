@@ -9,7 +9,7 @@ export interface CharacterContext {
   notes: Record<string, string>;
 }
 
-export type AiTaskId = 'rewrite' | 'smoother' | 'tighter' | 'no-adverb' | 'no-repeat' | 'clearer' | 'grammar' | 'tone' | 'tone-read' | 'show' | 'voice' | 'ask';
+export type AiTaskId = 'rewrite' | 'smoother' | 'tighter' | 'no-adverb' | 'vivid' | 'no-repeat' | 'clearer' | 'grammar' | 'tone' | 'tone-read' | 'show' | 'voice' | 'ask';
 
 /** Actions that answer about the passage instead of rewriting it (no versions to use). */
 export type AnswerTaskId = 'ask' | 'tone-read';
@@ -31,6 +31,7 @@ export const AI_TASKS: AiTask[] = [
   { id: 'tighter', label: 'Tighter', hint: 'Cut wordiness, keep the meaning', versions: 2 },
   { id: 'no-adverb', label: 'Without the adverb', hint: 'Let a stronger verb or image carry it', versions: 3, request: 5 },
   { id: 'no-repeat', label: 'Without the echo', hint: 'Say it without repeating the word', versions: 3, request: 5 },
+  { id: 'vivid', label: 'More vivid', hint: 'Richer description, so the reader can picture it', versions: 2 },
   { id: 'clearer', label: 'Clearer', hint: 'Untangle long or ambiguous sentences', versions: 2 },
   { id: 'grammar', label: 'Fix grammar', hint: 'Minimal corrections only', versions: 1 },
   { id: 'tone', label: 'Change tone', hint: 'More formal, casual, warmer, colder or tense', versions: 2 },
@@ -41,6 +42,20 @@ export const AI_TASKS: AiTask[] = [
 ];
 
 export const TONES = ['more formal', 'more casual', 'warmer', 'colder', 'more tense', 'more playful'] as const;
+
+/** What "More vivid" should bring out. The first lets the model pick the senses that suit the passage. */
+export const VIVID_FOCUS = ['every sense', 'what it looks like', 'sounds and smells', 'light and mood', 'touch and temperature', 'how the space is laid out'] as const;
+
+/** "More vivid" adds description, so it gets its own rules instead of the line editor's "add nothing". */
+const VIVID_BRIEF = `You are a descriptive-writing coach helping a novelist. This passage is too thin for the reader to picture: make the reader see, hear and feel the place, people and things in it. Rules:
+- Keep the author's voice, tense, point of view, every event, fact and detail they wrote (where things are, what they look like). Change nothing about what happens.
+- Add concrete, specific detail the reader can build an image from: shape, size, colour, material, light, distance and layout, sounds, smells, textures, temperature.
+- One precise detail beats three vague ones. No clichés, no purple prose, no piles of adjectives. Fit the detail to the mood of the passage.
+- Weave the detail into the author's sentences, and keep the sentences that already work.
+- Don't add dialogue, new people, new events, or thoughts and feelings that aren't already there.
+- The notes about people, places and things are facts: draw on them where they help, and never contradict them or the surrounding text.
+- Keep every name and pronoun as written. British or American spelling: match the passage.
+- Answer with the rewritten passage only. No introductions, explanations or quotation marks around your answer.`;
 
 const EDITOR_BRIEF = `You are a careful line editor helping a novelist. Rules:
 - Keep the author's voice, tense, point of view, meaning and every fact.
@@ -61,6 +76,8 @@ const INSTRUCTIONS: Record<Exclude<AiTaskId, AnswerTaskId> | 'no-repeat-all', st
   // When the earlier use is outside the passage (a sentence or two back), the passage must drop the word entirely.
   'no-repeat-all':
     'The word “{focus}” was already used a few lines earlier. Rewrite the passage {n} ways without “{focus}” or any other form of it: use a fitting alternative, or reshape the sentence so it isn’t needed. Change only what that needs and keep everything else as written. Check each version: if it still contains “{focus}”, rewrite it.',
+  vivid:
+    'Rewrite the passage {n} ways with richer description, so the reader can build a clear picture of it in their head. {sense} Make it roughly half as long again to twice as long, no more.',
   clearer:
     'Rewrite the passage {n} ways so it is easier to follow: split overlong sentences, make it clear who does what and what pronouns refer to. Use the same words where you can. Every action in your version must already be in the passage, in the same order: add no steps, even small ones.',
   grammar: 'Correct grammar, spelling and punctuation in the passage with the smallest possible changes. Do not change style or word choice. If it is already correct, return it unchanged.',
@@ -97,6 +114,22 @@ export interface TaskInput {
   toTense?: 'past' | 'present';
   /** For "What's the tone?": the tone the author wants, from the scene notes ("Tone: tense, hopeful"). */
   intendedTone?: string;
+  /** For "More vivid": which senses to bring out (one of VIVID_FOCUS). */
+  sense?: string;
+  /** For "More vivid": World notes on the places, people and things in the passage. */
+  world?: readonly CharacterContext[];
+}
+
+function worldBlock(entries: readonly CharacterContext[]): string {
+  if (!entries.length) return '';
+  const lines = entries.map((c) => {
+    const notes = Object.entries(c.notes)
+      .filter(([, v]) => v.trim())
+      .map(([k, v]) => `  ${k}: ${v.trim().replace(/\s*\n\s*/g, '; ')}`)
+      .join('\n');
+    return `- ${c.name}${c.aliases.length ? ` (also: ${c.aliases.join(', ')})` : ''}${notes ? `\n${notes}` : ''}`;
+  });
+  return `\n\nPeople, places and things in this passage, from the author's World notes (facts to draw on; never contradict them):\n${lines.join('\n')}`;
 }
 
 /** The messages for one AI Editor action. */
@@ -156,10 +189,11 @@ Passage:
   const instruction = (base + (task.id === 'voice' ? '' : keepTense))
     .replace('{n}', String(asked))
     .replace('{tone}', input.tone ?? 'warmer')
-    .replace('{character}', input.character ?? 'the character');
+    .replace('{character}', input.character ?? 'the character')
+    .replace('{sense}', !input.sense || input.sense === VIVID_FOCUS[0] ? 'Use whichever senses suit it best, sight first.' : `Bring out mainly ${input.sense}.`);
   const format = asked > 1 ? `\n\nGive exactly ${asked} versions as a numbered list (1., 2., …), each complete on its own.` : '';
   return [
-    { role: 'system', content: EDITOR_BRIEF + chars },
+    { role: 'system', content: task.id === 'vivid' ? VIVID_BRIEF + worldBlock(input.world ?? []) : EDITOR_BRIEF + chars },
     { role: 'user', content: `${instruction}${format}${context}\n\nPassage:\n"""${input.text}"""` },
   ];
 }
