@@ -4121,12 +4121,17 @@ html[data-bg-mode='repeat'] body {
   background-size: 100% 100%, auto;
   background-repeat: no-repeat, repeat;
 }
-/* Text that sits right on the picture (page titles, notes under them) gets a soft halo of the background colour. */
+/* Ghost buttons that sit right on the picture get a panel backing so they read on dark wood or busy patterns. */
+html[data-bg-mode] .add-lane,
+html[data-bg-mode] .board-head .icon-btn {
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+}
+/* Text that sits right on the picture (page titles, notes under them) gets a soft halo (--halo) so it reads on the picture. */
 html[data-bg-mode] .page > h1,
 html[data-bg-mode] .page > .row > h1,
 html[data-bg-mode] .dash-head h1,
 html[data-bg-mode] .board-head h1,
 html[data-bg-mode] .page > p,
 html[data-bg-mode] .dash-foot {
-  text-shadow: 0 0 3px var(--bg), 0 0 8px var(--bg), 0 0 14px var(--bg);
+  text-shadow: 0 0 3px var(--halo, var(--bg)), 0 0 8px var(--halo, var(--bg)), 0 0 14px var(--halo, var(--bg));
 }

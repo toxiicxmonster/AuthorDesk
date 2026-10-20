@@ -48,8 +48,8 @@ export const BUILTIN_THEMES: ThemeDef[] = [
     id: 'writing-desk',
     name: 'Writing Desk',
     builtIn: true,
-    // Rustic: a knotty spruce desk, writing paper, cream stationery, ink and a pine-green accent.
-    colors: { background: '#d6ba8a', panel: '#f5eedd', page: '#fcf8ee', text: '#2e2218', accent: '#2f5a37' },
+    // Rustic: a dark-stained knotty spruce desk, writing paper, cream stationery, ink and a pine-green accent.
+    colors: { background: '#bc9764', panel: '#f5eedd', page: '#fcf8ee', text: '#2e2218', accent: '#2f5a37' },
     background: { image: './themes/writing-desk.svg', mode: 'repeat', fade: 10 },
   },
   {
@@ -184,8 +184,9 @@ export function contrast(a: string, b: string): number {
   return (l1 + 0.05) / (l2 + 0.05);
 }
 
+/** Dark mode follows the panels, where nearly everything sits (a dark desk under cream panels is still a light theme). */
 export function isDark(t: ThemeColors): boolean {
-  return luminance(t.background) < 0.2;
+  return luminance(t.panel) < 0.2;
 }
 
 /** Pick black or white text for use on top of a colour (e.g. accent buttons). */
@@ -212,6 +213,8 @@ export function themeTokens(c: ThemeColors): Record<string, string> {
   const behind = [c.background, c.panel, surface2, c.page];
   return {
     '--bg': c.background,
+    // Glow behind text that sits right on a background picture: the panel colour, which the text is made to be read on.
+    '--halo': c.panel,
     '--surface': c.panel,
     '--surface-2': surface2,
     '--line': mix(c.panel, c.text, dark ? 0.18 : 0.14),
