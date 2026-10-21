@@ -19,7 +19,6 @@ import {
 } from '../../importExport/publish';
 import { buildEpub, EBOOK_STYLE_LABELS, EBOOK_STYLES, type EbookStyle, type EpubCover } from '../../importExport/epub';
 import { buildKdpDocx } from '../../importExport/kdpDocx';
-import { buildPrintPdf, loadFonts } from '../../importExport/printPdf';
 import { saveFile } from '../../importExport/download';
 import { flushAllEdits } from '../../editor/EditorContext';
 import { reportError, toast } from '../store';
@@ -143,6 +142,8 @@ export function KdpExportDialog({ projectId, bookId, onClose }: { projectId: str
       if (choices.format === 'epub') {
         await saveFile(buildEpub(model, book.id, cover ?? undefined, { style: choices.ebookStyle, sceneBreak: choices.sceneBreak }), `${name} - Kindle.epub`, 'application/epub+zip');
       } else if (choices.format === 'print' && choices.printFile === 'pdf' && layout) {
+        // pdf-lib and its font engine are about 1 MB, so they load only when a PDF is made.
+        const { buildPrintPdf, loadFonts } = await import('../../importExport/printPdf');
         const fonts = await loadFonts(fetch, choices.pdfFont);
         const r = await buildPrintPdf(model, layout, fonts, { sceneBreak: choices.sceneBreak });
         const blob = new Blob([r.bytes as BlobPart], { type: 'application/pdf' });

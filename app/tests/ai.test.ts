@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { Editor } from '@tiptap/core';
 import { chat, cleanAnswer, readStream, splitOptions } from '../src/ai/aiEditor';
 import { AI_TASKS, buildMessages, countAdverbs, pickBest } from '../src/ai/prompts';

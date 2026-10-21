@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { Editor } from '@tiptap/core';
 import { popoverPlacement } from '../src/editor/SceneEditor';
 import { runProofread } from '../src/editor/proofreadRunner';

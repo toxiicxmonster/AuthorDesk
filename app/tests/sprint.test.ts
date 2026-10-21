@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { db } from '../src/storage/db';
 import { localDateKey } from '../src/storage/repo';

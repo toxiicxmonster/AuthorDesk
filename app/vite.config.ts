@@ -39,7 +39,8 @@ export default defineConfig({
   // Local desktop app: one main chunk is fine; heavy optional parts (docx, spell worker) are split already.
   build: { chunkSizeWarningLimit: 1600 },
   test: {
-    environment: 'jsdom',
+    // Most tests are plain logic; files that need a DOM say `// @vitest-environment jsdom` (about 4x faster).
+    environment: 'node',
     globals: true,
     setupFiles: ['tests/setup.ts'],
   },

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { runRules, normalizeRuleId, ruleLabel } from '../src/proofreading/rules';
 import { checkBlocks } from '../src/proofreading/providers';
 import { checkOnline, endpointProblem, resetOnlineCheckState, LT_PUBLIC_ENDPOINT } from '../src/proofreading/languageTool';

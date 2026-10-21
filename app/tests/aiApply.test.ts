@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { Editor } from '@tiptap/core';
 import { editorExtensions } from '../src/editor/extensions';
 import { replaceAnchored, textAt } from '../src/editor/aiApply';

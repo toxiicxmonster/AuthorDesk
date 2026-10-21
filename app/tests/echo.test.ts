@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { Editor } from '@tiptap/core';
 import { avoidEchoes, stem, findEchoes } from '../src/proofreading/echo';
 import { reviewManuscript } from '../src/review/metrics';

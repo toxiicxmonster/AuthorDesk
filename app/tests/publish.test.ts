@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { unzipSync, strFromU8 } from 'fflate';
 import {
   smartenText,

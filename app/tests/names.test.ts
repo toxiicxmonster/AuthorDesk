@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { runRules } from '../src/proofreading/rules';
 import { combine } from '../src/proofreading/providers';
 import { Editor } from '@tiptap/core';

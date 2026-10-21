@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { busy, missing, spaceNeeded, type SetupStatus } from '../src/setup/addons';
 import { AddonSetup, resetAddonOffer } from '../src/ui/components/AddonSetup';

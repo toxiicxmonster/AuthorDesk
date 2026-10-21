@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { CommentRangeEnd, CommentRangeStart, CommentReference, Document, HeadingLevel, Packer, PageBreak, Paragraph, TextRun } from 'docx';
 import { DocxError, readDocx } from '../src/importExport/docxImport';

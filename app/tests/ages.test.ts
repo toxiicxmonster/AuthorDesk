@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { Editor } from '@tiptap/core';
 import { db, resetDbForTests } from '../src/storage/db';
 import { createChapter, createProject, createRecord, createScene, saveSceneContent } from '../src/storage/repo';

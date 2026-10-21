@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { Editor } from '@tiptap/core';
 import { applyFact, findCharacterFacts, type CharacterInfo } from '../src/proofreading/characterFacts';
 import { resetDbForTests } from '../src/storage/db';
