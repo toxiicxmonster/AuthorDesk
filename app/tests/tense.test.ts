@@ -50,6 +50,37 @@ describe('tense slips', () => {
   });
 });
 
+describe('confused tense and sections', () => {
+  // A memory told in the past that keeps jumping into the present (the shape of a real chapter, made-up words).
+  const jumping = [
+    ...past,
+    'I hold back tears as the ringing stops. I get up.',
+    'I stared at the phone. I waited.',
+    'I open our messages and I send a text.',
+    'I lowered my phone. She was my grandma.',
+  ];
+
+  it('marks a stretch that keeps jumping between tenses as one confused-tense stretch, not verb by verb', async () => {
+    const { checkTense, mixedTenseMessage } = await import('../src/proofreading/tense');
+    const { slips, mixed } = checkTense(jumping);
+    expect(slips).toEqual([]);
+    expect(mixed).toHaveLength(1);
+    expect(mixed[0]).toMatchObject({ first: 6, last: 8, main: 'past' });
+    expect(mixed[0].present).toEqual(['hold', 'get', 'open', 'send']);
+    expect(mixedTenseMessage(mixed[0])).toMatch(/keeps jumping between the past tense \(“stepped”.*\) and the present tense \(“hold”, “get”, “open”, “send”\)/);
+  });
+
+  it('judges each section between page breaks on its own', async () => {
+    const { checkTense } = await import('../src/proofreading/tense');
+    const presentOpening = ['I sit by the window. I watch the rain. I think about that day. I hate it. I wait. I breathe. I count. I listen.'];
+    // A present-tense opening, a page break (rule: section starts at block 1, or a "* * *" paragraph), then a past memory.
+    expect(checkTense([...presentOpening, ...past], [], [1])).toEqual({ slips: [], mixed: [] });
+    expect(checkTense([...presentOpening, '* * *', ...past])).toEqual({ slips: [], mixed: [] });
+    // As one section, the present opening would be a slip.
+    expect(checkTense([...presentOpening, ...past, ...past]).slips).toHaveLength(1);
+  });
+});
+
 describe('tense slips and the AI Editor', () => {
   it('asks the AI to put the sentence back in the scene’s tense, not keep the slip', async () => {
     const { aiTaskForMark } = await import('../src/ai/markTask');

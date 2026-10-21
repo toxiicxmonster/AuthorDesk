@@ -28,13 +28,14 @@ export const CATEGORY_LABELS: Record<Category, string> = {
 /**
  * error = very likely wrong; warning = probably wrong; style = optional craft suggestion;
  * conflict = contradicts a character's reference entry; note = a detail the reference entry could gain;
- * echo = the same noticeable word used again a few lines later; hard = a sentence that may be hard to follow.
+ * echo = the same noticeable word used again a few lines later; hard = a sentence that may be hard to follow;
+ * mixed = a stretch whose narration keeps jumping between past and present (a yellow highlight under the other marks).
  * Each has its own underline colour.
  */
-export type Severity = 'error' | 'warning' | 'echo' | 'hard' | 'style' | 'conflict' | 'note';
+export type Severity = 'error' | 'warning' | 'echo' | 'hard' | 'style' | 'conflict' | 'note' | 'mixed';
 
 /** Most important first; also decides which colour shows when marks overlap. */
-export const SEVERITY_RANK: Record<Severity, number> = { error: 0, conflict: 1, warning: 2, echo: 3, hard: 4, style: 5, note: 6 };
+export const SEVERITY_RANK: Record<Severity, number> = { error: 0, conflict: 1, warning: 2, echo: 3, hard: 4, style: 5, note: 6, mixed: 7 };
 
 export const SEVERITY_LABEL: Record<Severity, string> = {
   error: 'Likely error',
@@ -44,6 +45,7 @@ export const SEVERITY_LABEL: Record<Severity, string> = {
   hard: 'Hard to read',
   style: 'Style',
   note: 'Character detail',
+  mixed: 'Confused tense',
 };
 
 export interface Suggestion {

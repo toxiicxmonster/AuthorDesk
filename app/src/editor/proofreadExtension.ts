@@ -53,12 +53,14 @@ function build(doc: EditorState['doc'], items: PlacedSuggestion[], activeKey: st
     }
     if (!here.length) continue;
     here.sort(byUsefulness);
+    // A confused-tense stretch is a background highlight, so the underlines inside it still show.
+    const mixed = here.some((s) => s.severity === 'mixed') ? ' pr-mixed-bg' : '';
     decos.push(
       Decoration.inline(
         from,
         to,
         {
-          class: `pr pr-${here[0].severity}${here.some((s) => s.key === activeKey) ? ' pr-active' : ''}`,
+          class: `pr pr-${here[0].severity}${mixed}${here.some((s) => s.key === activeKey) ? ' pr-active' : ''}`,
           'data-sid': here[0].key,
           title: suggestionTooltip(here),
         },

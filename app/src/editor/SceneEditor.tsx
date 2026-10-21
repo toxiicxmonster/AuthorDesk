@@ -14,6 +14,8 @@ import { confirmDialog, getUi, setUi, toast, useUi, reportError } from '../ui/st
 import { cleanPastedHtml, editorExtensions } from './extensions';
 import { registerFlusher } from './EditorContext';
 import { applyPlaced, getSuggestions, suggestionsAt, activeSuggestionMeta, proofreadKey, removeSuggestionMeta, type PlacedSuggestion } from './proofreadExtension';
+import { collectTextBlocks } from './blocks';
+import { textAt } from './aiApply';
 import { baseKey, runProofread, clearProofread, type ProofreadOutcome } from './proofreadRunner';
 import { FindBar } from './FindBar';
 import { ReferencePicker } from '../ui/components/ReferencePicker';
@@ -541,6 +543,17 @@ function aiRequestFor(editor: Editor, items: PlacedSuggestion[], panel: boolean)
   for (const it of items) {
     const pick = aiTaskForMark(it);
     if (!pick) continue;
+    if (it.ruleId === 'tense-mixed') {
+      // The whole confused stretch (every paragraph highlighted with it), with the paragraphs either side as context.
+      const all = getSuggestions(editor.state).filter((s) => s.data?.ignoreKey === it.data?.ignoreKey);
+      const from = Math.min(...all.map((s) => s.from));
+      const to = Math.max(...all.map((s) => s.to));
+      const text = textAt(editor, from, to);
+      const blocks = collectTextBlocks(editor.state.doc);
+      const at = (p: number) => blocks.findIndex((b) => b.pos <= p && p <= b.pos + b.text.length);
+      const context = [blocks[at(from) - 1]?.text, blocks[at(to) + 1]?.text].filter(Boolean).join('\n\n');
+      return { id: Date.now(), text, context, task: pick.task, focus: null, toTense: pick.toTense, from, to, markKey: it.key, panel };
+    }
     const $pos = editor.state.doc.resolve(it.from);
     const para = $pos.parent.textBetween(0, $pos.parent.content.size, undefined, '\n');
     const at = it.from - $pos.start();

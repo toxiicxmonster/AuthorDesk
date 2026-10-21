@@ -936,6 +936,22 @@ details.banner {
   text-decoration-color: var(--err-line);
   text-decoration-style: wavy;
 }
+/* Confused tense: pink diagonal stripes over the whole stretch, so it can't be taken for one of the author's own
+   (solid) highlights; other marks inside it keep their underlines. */
+:root {
+  --mixed-line: #d6337f;
+}
+.pr-mixed-bg {
+  background: repeating-linear-gradient(135deg, var(--hl-pink) 0 6px, color-mix(in srgb, var(--hl-pink) 35%, transparent) 6px 12px);
+}
+.pr-mixed {
+  text-decoration-color: var(--mixed-line);
+  text-decoration-style: dotted;
+  text-decoration-thickness: 2px;
+}
+.sev-mixed {
+  color: color-mix(in srgb, var(--mixed-line) 75%, var(--text));
+}
 .pr-active {
   background: var(--accent-soft);
 }

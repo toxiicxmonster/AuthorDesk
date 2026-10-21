@@ -622,6 +622,7 @@ const RULE_LABELS: Record<string, string> = {
   'echo-word': 'Echo words (the same word again a few lines later)',
   'confused-set-sit': '“sat my phone down” → “set”',
   'tense-shift': 'Tense slips (past and present mixed in narration)',
+  'tense-mixed': 'Confused tense (a stretch jumping back and forth between past and present; striped pink)',
   continuity: 'Continuity: a character described differently elsewhere in the book',
   'continuity-death': 'Continuity: a character speaking after their death',
   'continuity-age': 'Continuity: ages that don’t fit the timeline',

@@ -25,7 +25,7 @@ const ERROR_KINDS = new Set(['spelling', 'grammar', 'punctuation', 'capitalizati
 export function groupIssues(items: readonly PassItemDraft[]): IssueGroup[] {
   const groups = new Map<string, IssueGroup>();
   for (const it of items) {
-    const label = it.ruleId === 'tense-shift' ? 'Tense slips' : it.kind === 'style' ? ruleLabel(it.ruleId) : (PASS_KIND_LABELS[it.kind] ?? it.kind);
+    const label = it.ruleId === 'tense-shift' ? 'Tense slips' : it.ruleId === 'tense-mixed' ? 'Confused tense' : it.kind === 'style' ? ruleLabel(it.ruleId) : (PASS_KIND_LABELS[it.kind] ?? it.kind);
     const g = groups.get(label) ?? { label, count: 0, error: ERROR_KINDS.has(it.kind), examples: [] };
     g.count++;
     const ex = `“${it.quote}” in: ${it.context.length > 220 ? `${it.context.slice(0, 220)}…` : it.context}`;

@@ -6,7 +6,7 @@ import { knownNameSpans, protectNames } from '../proofreading/names';
 import { characterDetailSuggestions, type CharacterInfo } from '../proofreading/characterFacts';
 import { avoidEchoes, findEchoes } from '../proofreading/echo';
 import { findHardSentences, hardSentenceMessage } from '../proofreading/hardSentence';
-import { findTenseSlips, tenseSlipMessage } from '../proofreading/tense';
+import { checkTense, mixedTenseMessage, tenseSlipMessage } from '../proofreading/tense';
 import { findContradictions, findDeathIssues } from '../proofreading/continuity';
 import { findAgeIssues } from '../proofreading/ages';
 import { bookScenesFor, placeFactsCached, storyDates } from '../proofreading/continuityData';
@@ -20,7 +20,7 @@ import { checkOnline } from '../proofreading/languageTool';
 import { dedupe, normalizeRuleId } from '../proofreading/rules';
 import type { ProofreadContext, Suggestion } from '../proofreading/types';
 import { hashText } from '../domain/text';
-import { collectTextBlocks } from './blocks';
+import { collectTextBlocks, sectionStarts } from './blocks';
 import { setSuggestionsMeta, proofreadKey, type PlacedSuggestion } from './proofreadExtension';
 
 export async function buildProofreadContext(projectId: string): Promise<ProofreadContext> {
@@ -141,10 +141,34 @@ export async function runProofread(
       }
     });
   }
-  // Tense slips: narration that drifts out of the scene's main tense, marked where each stretch starts.
+  // Tense slips: narration that drifts out of its section's main tense, marked where each stretch starts. A stretch
+  // that keeps jumping between the tenses is highlighted as a whole instead (yellow, "confused tense").
   const tense = texts.map((): Suggestion[] => []);
   if (!ctx.disabledRules.has('tense-shift') && !ctx.disabledCategories.has('grammar')) {
-    for (const t of findTenseSlips(texts, charInfo.flatMap((c) => [c.name, ...c.aliases]))) {
+    const { slips, mixed } = checkTense(texts, charInfo.flatMap((c) => [c.name, ...c.aliases]), sectionStarts(editor.state.doc));
+    for (const m of ctx.disabledRules.has('tense-mixed') ? [] : mixed) {
+      // One key for the whole stretch, so Ignore on any paragraph of it dismisses all of it.
+      const ignoreKey = `tense-mixed|${hashText(texts.slice(m.first, m.last + 1).join('\n'))}`;
+      for (let bi = m.first; bi <= m.last; bi++) {
+        const t = texts[bi];
+        const start = t.length - t.trimStart().length;
+        const end = t.trimEnd().length;
+        if (end <= start) continue;
+        tense[bi].push({
+          start,
+          end,
+          original: t.slice(start, end),
+          replacements: [],
+          category: 'grammar',
+          severity: 'mixed',
+          ruleId: 'tense-mixed',
+          providerId: 'local-tense',
+          message: mixedTenseMessage(m),
+          data: { toTense: m.main, ignoreKey },
+        });
+      }
+    }
+    for (const t of slips) {
       tense[t.block].push({
         start: t.start,
         end: t.end,
@@ -246,7 +270,8 @@ export async function runProofread(
     // across chapters comes before "add this to the entry" (settle which is right first).
     const cont = (continuity[bi] ?? []).filter((c) => !(details[bi] ?? []).some((d) => d.ruleId === 'character-conflict' && overlaps(c, d)));
     const mine = (details[bi] ?? []).filter((d) => !(d.ruleId === 'character-fact' && cont.some((c) => overlaps(c, d))));
-    const slips = (tense[bi] ?? []).filter((t) => !actionable.some((s) => overlaps(s, t)));
+    // A confused-tense highlight covers whole paragraphs, so it stays alongside the other marks.
+    const slips = (tense[bi] ?? []).filter((t) => t.severity === 'mixed' || !actionable.some((s) => overlaps(s, t)));
     return [...actionable, ...prompts, ...mine, ...cont, ...slips, ...echo, ...(hard[bi] ?? [])].sort((a, b) => a.start - b.start);
   };
 

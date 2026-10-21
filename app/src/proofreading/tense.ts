@@ -138,27 +138,105 @@ export function narrationVerbs(texts: readonly string[], names: readonly string[
   return out;
 }
 
-/** The start of each stretch of narration in the other tense from the scene's main one. */
-export function findTenseSlips(texts: readonly string[], names: readonly string[] = []): TenseSlip[] {
-  const verbs = narrationVerbs(texts, names);
-  if (verbs.length < MIN_VERBS) return [];
-  const past = verbs.filter((v) => v.tense === 'past').length;
-  const main: Tense = past * 2 >= verbs.length ? 'past' : 'present';
-  const share = (main === 'past' ? past : verbs.length - past) / verbs.length;
-  if (share < MIN_SHARE || share === 1) return [];
-  const out: TenseSlip[] = [];
-  for (let i = 0; i < verbs.length; i++) {
-    const v = verbs[i];
-    if (v.tense === main || (i > 0 && verbs[i - 1].tense === v.tense)) continue;
-    let run = 1;
-    while (i + run < verbs.length && verbs[i + run].tense === v.tense) run++;
-    const replacement = main === 'past' ? toPast(v.word, v.singular) : null;
-    out.push({ block: v.block, start: v.start, end: v.end, word: v.word, tense: v.tense, main, run, replacement });
-  }
+/** A stretch that keeps jumping between past and present: marked as a whole ("confused tense"), not verb by verb. */
+export interface MixedTense {
+  /** First and last paragraph of the stretch. */
+  first: number;
+  last: number;
+  /** The tense most of its section is told in. */
+  main: Tense;
+  /** A few of the section's verbs in each tense, in reading order, to show the author. */
+  past: string[];
+  present: string[];
+  /** How many times the narration changes tense in the section. */
+  switches: number;
+}
+
+/** A section with this many separate stretches in its minority tense keeps jumping, rather than slipping once. */
+export const MIXED_STRETCHES = 2;
+/** And at least this many minority verbs, and this share of the section's verbs (reflections like "she was my grandma" in present narration are normal). */
+export const MIXED_VERBS = 4;
+export const MIXED_SHARE = 0.15;
+
+/** A paragraph that is a scene break ("* * *", "#", "~~~"). */
+const BREAK = /^\s*(?:(?:[*#~•]\s*){1,5}|-{3,}|_{3,})\s*$/;
+
+/** Sections as [from, to) block ranges: split at `starts` (paragraphs after a page-break rule) and at scene-break paragraphs. */
+function sectionsOf(texts: readonly string[], starts: ReadonlySet<number>): [number, number][] {
+  const out: [number, number][] = [];
+  let from = 0;
+  texts.forEach((t, i) => {
+    if (starts.has(i) && i > from) {
+      out.push([from, i]);
+      from = i;
+    }
+    if (BREAK.test(t)) {
+      if (i > from) out.push([from, i]);
+      from = i + 1;
+    }
+  });
+  if (from < texts.length) out.push([from, texts.length]);
   return out;
+}
+
+const majority = (vs: readonly Verb[]): { main: Tense; share: number } => {
+  const past = vs.filter((v) => v.tense === 'past').length;
+  const main: Tense = past * 2 >= vs.length ? 'past' : 'present';
+  return { main, share: (main === 'past' ? past : vs.length - past) / vs.length };
+};
+
+const examples = (vs: readonly Verb[], tense: Tense) => [...new Set(vs.filter((v) => v.tense === tense).map((v) => v.word.toLowerCase()))].slice(0, 4);
+
+/**
+ * Tense slips and confused stretches. Each section (between page breaks) is judged against its own main tense, so a
+ * present-tense opening and a past-tense memory after a break are both fine; a short section uses the scene's.
+ * A section whose narration keeps jumping between the tenses gets one "mixed" stretch instead of a mark per jump.
+ */
+export function checkTense(texts: readonly string[], names: readonly string[] = [], sectionStarts: Iterable<number> = []): { slips: TenseSlip[]; mixed: MixedTense[] } {
+  const verbs = narrationVerbs(texts, names);
+  const slips: TenseSlip[] = [];
+  const mixed: MixedTense[] = [];
+  if (verbs.length < MIN_VERBS) return { slips, mixed };
+  const scene = majority(verbs);
+  for (const [from, to] of sectionsOf(texts, new Set(sectionStarts))) {
+    const vs = verbs.filter((v) => v.block >= from && v.block < to);
+    if (!vs.length) continue;
+    const own = vs.length >= MIN_VERBS ? majority(vs) : null;
+    const { main, share } = own ?? scene;
+    if (share < MIN_SHARE || share === 1) continue;
+    const stretches: number[] = [];
+    let switches = 0;
+    vs.forEach((v, i) => {
+      if (i > 0 && vs[i - 1].tense !== v.tense) switches++;
+      if (v.tense !== main && (i === 0 || vs[i - 1].tense !== v.tense)) stretches.push(i);
+    });
+    const odd = vs.filter((v) => v.tense !== main);
+    if (stretches.length >= MIXED_STRETCHES && odd.length >= MIXED_VERBS && odd.length / vs.length >= MIXED_SHARE) {
+      mixed.push({ first: odd[0].block, last: odd[odd.length - 1].block, main, past: examples(vs, 'past'), present: examples(vs, 'present'), switches });
+      continue;
+    }
+    for (const i of stretches) {
+      const v = vs[i];
+      let run = 1;
+      while (i + run < vs.length && vs[i + run].tense === v.tense) run++;
+      const replacement = main === 'past' ? toPast(v.word, v.singular) : null;
+      slips.push({ block: v.block, start: v.start, end: v.end, word: v.word, tense: v.tense, main, run, replacement });
+    }
+  }
+  return { slips, mixed };
+}
+
+/** The start of each stretch of narration in the other tense from its section's main one. */
+export function findTenseSlips(texts: readonly string[], names: readonly string[] = [], sectionStarts: Iterable<number> = []): TenseSlip[] {
+  return checkTense(texts, names, sectionStarts).slips;
+}
+
+export function mixedTenseMessage(m: MixedTense): string {
+  const q = (ws: string[]) => ws.map((w) => `“${w}”`).join(', ');
+  return `This part keeps jumping between the past tense (${q(m.past)}) and the present tense (${q(m.present)}), switching ${m.switches} times. Most of this section is in the ${m.main} tense; pick one tense and keep to it.`;
 }
 
 export function tenseSlipMessage(s: TenseSlip): string {
   const stretch = s.run > 1 ? ` The next ${s.run - 1} verb${s.run === 2 ? '' : 's'} after it stay${s.run === 2 ? 's' : ''} in the ${s.tense} tense too.` : '';
-  return `This scene is mostly told in the ${s.main} tense, but “${s.word}” is ${s.tense} tense.${stretch} If the switch isn’t on purpose, put it back in the ${s.main} tense.`;
+  return `This section is mostly told in the ${s.main} tense, but “${s.word}” is ${s.tense} tense.${stretch} If the switch isn’t on purpose, put it back in the ${s.main} tense.`;
 }
