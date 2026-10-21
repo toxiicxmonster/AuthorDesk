@@ -2941,18 +2941,41 @@ input[type='checkbox'] {
   flex: 1;
   min-width: 0;
 }
-.ai-more > summary,
+.ai-primary > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.ai-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.ai-group + .ai-group {
+  margin-top: 0.35rem;
+}
+.ai-label {
+  color: var(--text-2);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 0.72rem;
+}
+/* Pick-then-act rows (tone, tense, vividness): the buttons line up at one width. */
+.ai-change {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.35rem;
+}
+.ai-change button {
+  white-space: nowrap;
+}
+.ai-group > p {
+  margin: 0;
+}
 .ai-earlier > summary,
 .ai-characters > summary {
   cursor: pointer;
   color: var(--text-2);
   padding: 0.2rem 0;
-}
-.ai-more[open] > summary {
-  margin-bottom: 0.4rem;
-}
-.ai-more .ai-pair {
-  margin-top: 0.35rem;
 }
 .ai-characters > button,
 .ai-characters > p {

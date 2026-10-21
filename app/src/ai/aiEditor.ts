@@ -121,6 +121,8 @@ export async function chat(messages: ChatMessage[], opts: ChatOptions = {}): Pro
 export function cleanAnswer(text: string): string {
   let t = text.trim();
   t = t.replace(/^(?:sure[,!.]?\s*)?(?:here(?:['’]s| is| are)[^:\n]*:\s*)/i, '');
+  // The prompt marks the passage with """…"""; the model sometimes copies those marks around its answer.
+  t = t.replace(/^"""\s*/, '').replace(/\s*"""$/, '');
   if (/^["“].*["”]$/s.test(t) && !/["“”]/.test(t.slice(1, -1))) t = t.slice(1, -1);
   return t.trim();
 }

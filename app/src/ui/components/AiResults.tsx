@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Editor } from '@tiptap/core';
 import { cleanAnswer, splitOptions } from '../../ai/aiEditor';
-import { isAnswerTask, pickBest, type AiTask } from '../../ai/prompts';
+import { isAnswerTask, keepDialogue, pickBest, type AiTask } from '../../ai/prompts';
 import { wordDiff } from '../../ai/diff';
 import { replaceAnchored, type TextAnchor } from '../../editor/aiApply';
 import { toast } from '../store';
@@ -45,7 +45,11 @@ export function applyVersion(editor: Editor, anchor: TextAnchor, text: string): 
 export function AiResultCard({ r, busy, onStop, onAgain, editor }: { r: AiResult; busy: boolean; onStop: () => void; onAgain: () => void; editor: Editor | null }) {
   const [used, setUsed] = useState<number | null>(null);
   const answer = isAnswerTask(r.task.id);
-  const options = answer ? [r.text.trim()] : r.done && r.task.versions > 1 ? pickBest(r.task, splitOptions(r.text), r.original, r.focus) : [cleanAnswer(r.text)];
+  const options = answer
+    ? [r.text.trim()]
+    : r.done && r.task.versions > 1
+      ? pickBest(r.task, splitOptions(r.text), r.original, r.focus)
+      : [r.done && r.task.id === 'tense' ? keepDialogue(cleanAnswer(r.text), r.original) : cleanAnswer(r.text)];
   const canUse = !answer && !!r.anchor && !!editor;
   return (
     <article className="ai-card">

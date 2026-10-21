@@ -3,7 +3,7 @@ import type { Editor } from '@tiptap/core';
 import { useEditorCtx } from '../../editor/EditorContext';
 import { collectTextBlocks } from '../../editor/blocks';
 import { AiError, chat, fetchAiStatus, warmUpAi, type AiStatus } from '../../ai/aiEditor';
-import { TONES, VIVID_FOCUS, buildMessages, type AiTask, type AiTaskId } from '../../ai/prompts';
+import { TENSES, TONES, VIVID_FOCUS, buildMessages, maxTokensFor, narrativeTense, type AiTask, type AiTaskId, type Tense } from '../../ai/prompts';
 import { SCAN_FIELDS, findDetailsWithAi, type FoundDetail } from '../../ai/characterDetails';
 import { CHARACTER_FIELD_LABELS, charactersIn, worldContextFor } from '../../ai/characterContext';
 import { useSettings } from '../../storage/settings';
@@ -28,8 +28,8 @@ interface Passage {
   context: string;
   /** The flagged words this passage was opened for, if it came from clicking a mark. */
   focus: string | null;
-  /** For a tense slip: the tense to put the passage in. */
-  toTense?: 'past' | 'present';
+  /** For "Change tense" or a tense slip: the tense to put the passage in. */
+  toTense?: Tense;
   /** Where the passage is in the scene (for "Use"). */
   anchor: TextAnchor | null;
 }
@@ -38,8 +38,8 @@ interface Result extends AiResult {
   passage: Passage;
 }
 
-const PRIMARY: AiTaskId[] = ['rewrite', 'smoother', 'tighter', 'no-adverb'];
-const MORE: AiTaskId[] = ['clearer', 'grammar', 'show', 'tone-read'];
+/** One-click edits; the last button spans the row when there's an odd number. */
+const EDITS: AiTaskId[] = ['rewrite', 'smoother', 'tighter', 'clearer', 'no-adverb', 'show', 'grammar'];
 
 /** The selection, or the paragraph at the cursor, plus the paragraphs either side as read-only context. */
 function passageFrom(editor: Editor): Passage {
@@ -79,6 +79,7 @@ export function AiEditorPanel({ projectId }: { projectId: string }) {
   const [pinned, setPinned] = useState(false);
   const [tone, setTone] = useState<string>(TONES[2]);
   const [sense, setSense] = useState<string>(VIVID_FOCUS[0]);
+  const [tense, setTense] = useState<Tense | null>(null);
   const [question, setQuestion] = useState('');
   const [results, setResults] = useState<Result[]>([]);
   const [scan, setScan] = useState<{ busy: boolean; found: FoundDetail[] | null }>({ busy: false, found: null });
@@ -127,7 +128,8 @@ export function AiEditorPanel({ projectId }: { projectId: string }) {
     const ctrl = new AbortController();
     abort.current = ctrl;
     const id = nextId.current++;
-    const extra = task.id === 'tone' ? tone : task.id === 'vivid' ? sense : task.id === 'ask' ? question.trim() : p.focus ? `“${p.focus}”` : '';
+    const extra =
+      task.id === 'tone' ? tone : task.id === 'vivid' ? sense : task.id === 'tense' ? `${p.toTense ?? 'past'} tense` : task.id === 'ask' ? question.trim() : p.focus ? `“${p.focus}”` : '';
     setResults((rs) => [{ id, task, extra, passage: p, original: p.text, anchor: p.anchor, focus: p.focus, text: '', done: false, error: null }, ...rs].slice(0, 20));
     const patch = (x: Partial<Result>) => setResults((rs) => rs.map((r) => (r.id === id ? { ...r, ...x } : r)));
     try {
@@ -140,8 +142,7 @@ ${p.context}`, refs, sceneId ? (await db.scenes.get(sceneId))?.locationId : null
         signal: ctrl.signal,
         // A fix for one flagged word should change as little as possible.
         temperature: p.focus ? Math.min(settings.aiTemperature, 0.25) : settings.aiTemperature,
-        // "More vivid" answers run up to twice the passage's length.
-        maxTokens: Math.min(task.id === 'vivid' ? 3200 : 2400, 200 + Math.ceil(p.text.length / 3) * (task.request ?? task.versions) * (task.id === 'vivid' ? 2.2 : 1)),
+        maxTokens: maxTokensFor(task, p.text.length),
         onText: (t) => patch({ text: t }),
       });
       patch({ text, done: true });
@@ -170,6 +171,8 @@ ${p.context}`, refs, sceneId ? (await db.scenes.get(sceneId))?.locationId : null
   if (!editor) return <p className="muted">Open a scene to use the AI Editor.</p>;
 
   const busy = results.some((r) => !r.done);
+  // Until the author picks one, offer the tense the passage isn't in (most novels are told in the past).
+  const tenseTo: Tense = tense ?? (narrativeTense(passage.text) === 'present' ? 'past' : 'present');
   const release = () => {
     setPinned(false);
     setUi({ aiRequest: null });
@@ -232,42 +235,12 @@ ${p.context}`, refs, sceneId ? (await db.scenes.get(sceneId))?.locationId : null
       </section>
 
       <section className="ai-actions">
-        <div className="ai-primary">
-          {PRIMARY.map((id) => {
-            const t = taskById(id);
-            return (
-              <button key={id} title={t.hint} disabled={!passage.text} onClick={() => void run(t)}>
-                {t.label}
-              </button>
-            );
-          })}
-        </div>
-        <div className="ai-pair" title="Richer description, so the reader can picture it">
-          <select value={sense} onChange={(e) => setSense(e.target.value)} aria-label="What to bring out">
-            {VIVID_FOCUS.map((f) => (
-              <option key={f}>{f}</option>
-            ))}
-          </select>
-          <button disabled={!passage.text} onClick={() => void run(taskById('vivid'))}>
-            More vivid
-          </button>
-        </div>
-        <form
-          className="ai-ask"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void run(taskById('ask'));
-          }}
-        >
-          <input value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ask about this passage…" aria-label="Ask about this passage" />
-          <button type="submit" disabled={!passage.text || !question.trim()}>
-            Ask
-          </button>
-        </form>
-        <details className="ai-more">
-          <summary className="small">More</summary>
+        <div className="ai-group" role="group" aria-labelledby="ai-edit-label">
+          <span id="ai-edit-label" className="ai-label small">
+            Edit
+          </span>
           <div className="ai-primary">
-            {MORE.map((id) => {
+            {EDITS.map((id) => {
               const t = taskById(id);
               return (
                 <button key={id} title={t.hint} disabled={!passage.text} onClick={() => void run(t)}>
@@ -276,18 +249,65 @@ ${p.context}`, refs, sceneId ? (await db.scenes.get(sceneId))?.locationId : null
               );
             })}
           </div>
-          <div className="ai-pair">
+        </div>
+
+        <div className="ai-group" role="group" aria-labelledby="ai-change-label">
+          <span id="ai-change-label" className="ai-label small">
+            Change
+          </span>
+          <div className="ai-change">
             <select value={tone} onChange={(e) => setTone(e.target.value)} aria-label="Tone">
               {TONES.map((t) => (
                 <option key={t}>{t}</option>
               ))}
             </select>
-            <button disabled={!passage.text} onClick={() => void run(taskById('tone'))}>
+            <button title={taskById('tone').hint} disabled={!passage.text} onClick={() => void run(taskById('tone'))}>
               Change tone
             </button>
+            <select value={tenseTo} onChange={(e) => setTense(e.target.value as Tense)} aria-label="Tense">
+              {TENSES.map((t) => (
+                <option key={t} value={t}>
+                  {t} tense
+                </option>
+              ))}
+            </select>
+            <button title={taskById('tense').hint} disabled={!passage.text} onClick={() => void run(taskById('tense'), { ...passage, toTense: tenseTo })}>
+              Change tense
+            </button>
+            <select value={sense} onChange={(e) => setSense(e.target.value)} aria-label="What to bring out">
+              {VIVID_FOCUS.map((f) => (
+                <option key={f}>{f}</option>
+              ))}
+            </select>
+            <button title={taskById('vivid').hint} disabled={!passage.text} onClick={() => void run(taskById('vivid'))}>
+              More vivid
+            </button>
           </div>
-          <p className="small muted">To make a line sound like a particular character, use the Dialogue tab.</p>
-        </details>
+        </div>
+
+        <div className="ai-group" role="group" aria-labelledby="ai-ask-label">
+          <span id="ai-ask-label" className="ai-label small">
+            Ask
+          </span>
+          <form
+            className="ai-ask"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run(taskById('ask'));
+            }}
+          >
+            <input value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ask about this passage…" aria-label="Ask about this passage" />
+            <button type="submit" disabled={!passage.text || !question.trim()}>
+              Ask
+            </button>
+          </form>
+          <p className="small muted">
+            <button className="link-btn" title={taskById('tone-read').hint} disabled={!passage.text} onClick={() => void run(taskById('tone-read'))}>
+              What’s the tone?
+            </button>{' '}
+            · For a line in a character’s voice, use the Dialogue tab.
+          </p>
+        </div>
       </section>
 
       {latest && <AiResultCard key={latest.id} editor={editor} r={latest} busy={busy} onStop={() => abort.current?.abort()} onAgain={() => void run(latest.task, latest.passage)} />}

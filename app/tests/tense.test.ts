@@ -55,10 +55,36 @@ describe('tense slips and the AI Editor', () => {
     const { aiTaskForMark } = await import('../src/ai/markTask');
     const { buildMessages, AI_TASKS } = await import('../src/ai/prompts');
     const pick = aiTaskForMark({ ruleId: 'tense-shift', category: 'grammar', original: 'reach', data: { toTense: 'past' } });
-    expect(pick).toEqual({ task: 'grammar', focus: 'reach', toTense: 'past' });
-    const m = buildMessages(AI_TASKS.find((t) => t.id === 'grammar')!, { text: 'I quietly reach for the knob.', focus: 'reach', toTense: 'past' });
+    expect(pick).toEqual({ task: 'tense', focus: 'reach', toTense: 'past' });
+    const m = buildMessages(AI_TASKS.find((t) => t.id === pick!.task)!, { text: 'I quietly reach for the knob.', focus: 'reach', toTense: 'past' });
+    expect(m[1].content).toContain('slipped out of it');
     expect(m[1].content).toContain('into the past tense');
     expect(m[1].content).not.toContain('Keep it in the present tense');
     expect(m[0].content).not.toContain('voice, tense,');
+  });
+});
+
+describe('Change tense', () => {
+  it('retells a passage in the past, present or future tense, leaving dialogue alone', async () => {
+    const { buildMessages, AI_TASKS, TENSES, maxTokensFor } = await import('../src/ai/prompts');
+    const tense = AI_TASKS.find((t) => t.id === 'tense')!;
+    const text = 'She walked to the door. “I’m going,” she said.';
+    for (const to of TENSES) {
+      const [system, user] = buildMessages(tense, { text, toTense: to });
+      expect(user.content).toContain(`Retell the passage in the ${to} tense`);
+      expect(user.content).toContain('inside quotation marks exactly as they are');
+      expect(user.content).not.toContain('slipped out');
+      expect(user.content).not.toContain('Keep it in the past tense');
+      expect(system.content).not.toContain('voice, tense,');
+    }
+    expect(buildMessages(tense, { text, toTense: 'future' })[1].content).toContain('“I will reach”');
+    // The model sometimes changes the tense inside the quotes too, and copies the """ marks: the dialogue goes back as written.
+    const { bestOf } = await import('../src/ai/markRewrite');
+    const original = '"I want some peace, Winnie." He tightened his grip. "Is that too much?"';
+    const answer = '""""I wanted some peace, Winnie." He tightens his grip. "Was that too much?""""';
+    expect(bestOf(tense, answer, original, null)).toBe('"I want some peace, Winnie." He tightens his grip. "Is that too much?"');
+    expect(bestOf(tense, '"I want some peace." He tightens his grip. "Is that too much?', original.replace(', Winnie', ''), null)).toBe('"I want some peace." He tightens his grip. "Is that too much?"');
+    // The future tense adds words, so it gets a little more room than a plain one-version edit.
+    expect(maxTokensFor(tense, 300)).toBeGreaterThan(maxTokensFor(AI_TASKS.find((t) => t.id === 'grammar')!, 300));
   });
 });

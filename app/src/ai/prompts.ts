@@ -9,7 +9,7 @@ export interface CharacterContext {
   notes: Record<string, string>;
 }
 
-export type AiTaskId = 'rewrite' | 'smoother' | 'tighter' | 'no-adverb' | 'vivid' | 'no-repeat' | 'clearer' | 'grammar' | 'tone' | 'tone-read' | 'show' | 'voice' | 'ask';
+export type AiTaskId = 'rewrite' | 'smoother' | 'tighter' | 'no-adverb' | 'vivid' | 'no-repeat' | 'clearer' | 'grammar' | 'tone' | 'tense' | 'tone-read' | 'show' | 'voice' | 'ask';
 
 /** Actions that answer about the passage instead of rewriting it (no versions to use). */
 export type AnswerTaskId = 'ask' | 'tone-read';
@@ -34,14 +34,25 @@ export const AI_TASKS: AiTask[] = [
   { id: 'vivid', label: 'More vivid', hint: 'Richer description, so the reader can picture it', versions: 2 },
   { id: 'clearer', label: 'Clearer', hint: 'Untangle long or ambiguous sentences', versions: 2 },
   { id: 'grammar', label: 'Fix grammar', hint: 'Minimal corrections only', versions: 1 },
-  { id: 'tone', label: 'Change tone', hint: 'More formal, casual, warmer, colder or tense', versions: 2 },
+  { id: 'tone', label: 'Change tone', hint: 'More formal, casual, warmer, colder, suspenseful or playful', versions: 2 },
+  { id: 'tense', label: 'Change tense', hint: 'Retell it in the past, present or future tense', versions: 1 },
   { id: 'show', label: 'Show, don’t tell', hint: 'A concrete, sensory alternative', versions: 2 },
   { id: 'voice', label: 'Character voice', hint: 'Make a line sound like a chosen character', versions: 3 },
   { id: 'tone-read', label: 'What’s the tone?', hint: 'The tone of the passage, and the words that set it', versions: 1 },
   { id: 'ask', label: 'Ask', hint: 'Ask anything about the passage', versions: 1 },
 ];
 
-export const TONES = ['more formal', 'more casual', 'warmer', 'colder', 'more tense', 'more playful'] as const;
+export const TONES = ['more formal', 'more casual', 'warmer', 'colder', 'more suspenseful', 'more playful'] as const;
+
+export const TENSES = ['past', 'present', 'future'] as const;
+export type Tense = (typeof TENSES)[number];
+
+/** Worked examples for "Change tense", so the model changes every narration verb the same way. */
+const TENSE_EXAMPLES: Record<Tense, string> = {
+  past: '“I reach” → “I reached”, “she is running” → “she was running”, “he has gone” → “he had gone”',
+  present: '“I reached” → “I reach”, “she was running” → “she is running”, “he had gone” → “he has gone”',
+  future: '“I reach” or “I reached” → “I will reach”, “she was running” → “she will be running”, “he had gone” → “he will have gone”',
+};
 
 /** What "More vivid" should bring out. The first lets the model pick the senses that suit the passage. */
 export const VIVID_FOCUS = ['every sense', 'what it looks like', 'sounds and smells', 'light and mood', 'touch and temperature', 'how the space is laid out'] as const;
@@ -65,7 +76,7 @@ const EDITOR_BRIEF = `You are a careful line editor helping a novelist. Rules:
 - British or American spelling: match the passage.
 - Answer with the edited text only. No introductions, explanations or quotation marks around your answer, unless asked.`;
 
-const INSTRUCTIONS: Record<Exclude<AiTaskId, AnswerTaskId> | 'no-repeat-all', string> = {
+const INSTRUCTIONS: Record<Exclude<AiTaskId, AnswerTaskId | 'tense'> | 'no-repeat-all', string> = {
   rewrite: 'Rewrite the passage in {n} clearly different ways (different sentence shapes or word choices), each as good as or better than the original.',
   smoother: 'Rewrite the passage {n} ways so it reads more smoothly: vary sentence length and rhythm, fix awkward joins and repetition. Change as little as needed.',
   tighter: 'Rewrite the passage {n} ways, about 20–30% shorter: cut filler, redundancy and weak qualifiers while keeping every meaningful detail.',
@@ -110,8 +121,8 @@ export interface TaskInput {
   question?: string;
   /** The flagged words to work on (from a clicked mark); the rest of the passage should stay as it is. */
   focus?: string | null;
-  /** For a tense slip: put the passage's narration into this tense. */
-  toTense?: 'past' | 'present';
+  /** For "Change tense" (and a tense slip): put the passage's narration into this tense. */
+  toTense?: Tense;
   /** For "What's the tone?": the tone the author wants, from the scene notes ("Tone: tense, hopeful"). */
   intendedTone?: string;
   /** For "More vivid": which senses to bring out (one of VIVID_FOCUS). */
@@ -130,6 +141,13 @@ function worldBlock(entries: readonly CharacterContext[]): string {
     return `- ${c.name}${c.aliases.length ? ` (also: ${c.aliases.join(', ')})` : ''}${notes ? `\n${notes}` : ''}`;
   });
   return `\n\nPeople, places and things in this passage, from the author's World notes (facts to draw on; never contradict them):\n${lines.join('\n')}`;
+}
+
+/** A token budget for an action's answer: every version asked for, with room for actions that lengthen the passage. */
+export function maxTokensFor(task: AiTask, textLength: number): number {
+  // "More vivid" runs up to twice the passage's length; the future tense adds a "will" to most verbs.
+  const grow = task.id === 'vivid' ? 2.2 : task.id === 'tense' ? 1.3 : 1;
+  return Math.min(task.id === 'vivid' ? 3200 : 2400, Math.round(200 + Math.ceil(textLength / 3) * (task.request ?? task.versions) * grow));
 }
 
 /** The messages for one AI Editor action. */
@@ -165,6 +183,16 @@ export function buildMessages(task: AiTask, input: TaskInput): ChatMessage[] {
   }
   const asked = task.request ?? task.versions;
   const focus = input.focus?.trim();
+  if (task.id === 'tense') {
+    const to = input.toTense ?? 'past';
+    // From a tense-slip mark (focus set) the passage slipped out of the scene's tense; otherwise the author chose one.
+    const why = focus ? `The rest of this scene is told in the ${to} tense, but this passage slipped out of it. ` : '';
+    const instruction = `${why}Retell the passage in the ${to} tense: put every narration verb into the ${to} tense (for example ${TENSE_EXAMPLES[to]}). Keep the point of view and every other word as written where you can. Leave the words inside quotation marks exactly as they are. If the passage is already in the ${to} tense, return it unchanged.`;
+    return [
+      { role: 'system', content: EDITOR_BRIEF.replace("Keep the author's voice, tense,", "Keep the author's voice,") + chars },
+      { role: 'user', content: `${instruction}${context}\n\nPassage:\n"""${input.text}"""` },
+    ];
+  }
   const base =
     task.id === 'no-adverb' && focus
       ? `Rewrite the passage {n} ways without the word “${focus}”: carry its meaning with a more precise verb, a concrete image or the shape of the sentence. Change only what that needs, keep everything else as written, and don't add other adverbs.`
@@ -176,16 +204,6 @@ export function buildMessages(task: AiTask, input: TaskInput): ChatMessage[] {
   const tense = narrativeTense(input.text);
   // The model drifts into the past tense on its own; say which tense the passage is in.
   const keepTense = tense ? ` Keep it in the ${tense} tense, as written: don't change any verb's tense.` : '';
-  if (task.id === 'grammar' && input.toTense) {
-    const instruction = `The rest of this scene is told in the ${input.toTense} tense, but this passage slipped out of it. Put every narration verb of the passage into the ${input.toTense} tense (for example ${input.toTense === 'past' ? '“I reach” → “I reached”, “she picks” → “she picked”' : '“I reached” → “I reach”, “she picked” → “she picks”'}). Leave the words inside quotation marks, and everything else, exactly as written.`;
-    return [
-      { role: 'system', content: EDITOR_BRIEF.replace("Keep the author's voice, tense,", "Keep the author's voice,") + chars },
-      { role: 'user', content: `${instruction}${context}
-
-Passage:
-"""${input.text}"""` },
-    ];
-  }
   const instruction = (base + (task.id === 'voice' ? '' : keepTense))
     .replace('{n}', String(asked))
     .replace('{tone}', input.tone ?? 'warmer')
@@ -226,6 +244,21 @@ export function narrativeTense(text: string): 'present' | 'past' | null {
   if (present >= 0.75 * (present + past)) return 'present';
   if (past >= 0.75 * (present + past)) return 'past';
   return null;
+}
+
+/**
+ * "Change tense" leaves dialogue as written, but the model sometimes changes the tense inside the quotes too: put the
+ * original's quoted words back, in order (only when the version has the same number of quotes, so they line up).
+ */
+export function keepDialogue(version: string, original: string): string {
+  const QUOTE = /“[^”]*”|"[^"]*"/g;
+  const said = original.match(QUOTE) ?? [];
+  // A passage that ends in speech sometimes comes back without its closing quotation mark.
+  const close = /["”]$/.exec(original.trim())?.[0];
+  if (close && !/["”]$/.test(version.trim()) && (version.match(/["“”]/g) ?? []).length % 2) version = version.trim() + close;
+  if (!said.length || (version.match(QUOTE) ?? []).length !== said.length) return version;
+  let i = 0;
+  return version.replace(QUOTE, () => said[i++]);
 }
 
 /** "-ly" words that aren't adverbs (or that change the meaning) and so don't count against a version. */
