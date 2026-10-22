@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { useBooks, useProject } from '../data';
+import { useBooks, useManuscript, useProject } from '../data';
 import { buildArchive, exportJson, ARCHIVE_EXTENSION } from '../../importExport/archive';
 import { exportDocx, exportMarkdownZip, exportOutlineDocx, exportReferencesCsv, exportText } from '../../importExport/exporters';
-import { saveFile, stamp, fileSafe } from '../../importExport/download';
+import { DOCX_MIME, saveFile, stamp, fileSafe } from '../../importExport/download';
 import { BundleImportCard } from '../components/BundleImport';
 import { KdpExportDialog } from '../components/KdpExport';
 import { ExtraPagesPicker, useExtraPagesData, type ExtraPagesChoice } from '../components/BookPages';
@@ -27,6 +27,9 @@ export function DataPage({ projectId, autoImportHelp = false, autoKdp = false }:
   const importer = useArchiveImport();
   const [kdpOpen, setKdpOpen] = useState(autoKdp);
   const book = books.find((b) => b.id === bookId) ?? books[0];
+  const chapters = useManuscript(book?.id ?? null)?.chapters ?? [];
+  const [chapterId, setChapterId] = useState('');
+  const chapter = chapters.find((c) => c.id === chapterId) ?? chapters[0];
   const docx = useDocxImport(book ? { projectId, bookId: book.id } : null);
   const [pageChoice, setPageChoice] = useState<ExtraPagesChoice>({});
   const pageData = useExtraPagesData(projectId);
@@ -104,6 +107,7 @@ export function DataPage({ projectId, autoImportHelp = false, autoKdp = false }:
               value={book?.id}
               onChange={(e) => {
                 setBookId(e.target.value);
+                setChapterId('');
                 setPageChoice({});
               }}
             >
@@ -117,7 +121,7 @@ export function DataPage({ projectId, autoImportHelp = false, autoKdp = false }:
         )}
         {book && <ExtraPagesPicker projectId={projectId} bookId={book.id} value={pageChoice} onChange={setPageChoice} />}
         <div className="row gap wrap">
-          <button disabled={!!busy || !book} onClick={() => run('DOCX export', async () => void (await saveFile(await exportDocx(projectId, book!.id, pagesFor(book!.id)), `${fileSafe(book!.title)}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')))}>
+          <button disabled={!!busy || !book} onClick={() => run('DOCX export', async () => void (await saveFile(await exportDocx(projectId, book!.id, pagesFor(book!.id)), `${fileSafe(book!.title)}.docx`, DOCX_MIME)))}>
             Word (.docx)
           </button>
           <button disabled={!!busy || !book} onClick={() => run('Text export', async () => void (await saveFile(await exportText(projectId, book!.id, pagesFor(book!.id)), `${fileSafe(book!.title)}.txt`, 'text/plain')))}>
@@ -126,7 +130,7 @@ export function DataPage({ projectId, autoImportHelp = false, autoKdp = false }:
           <button
             disabled={!!busy || !book}
             title="Chapter and scene summaries, point of view, place, time and your plan points (ticked ones marked), to read or print"
-            onClick={() => run('Outline export', async () => void (await saveFile(await exportOutlineDocx(projectId, book!.id), `${fileSafe(book!.title)} - outline.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')))}
+            onClick={() => run('Outline export', async () => void (await saveFile(await exportOutlineDocx(projectId, book!.id), `${fileSafe(book!.title)} - outline.docx`, DOCX_MIME)))}
           >
             Outline (.docx)
           </button>
@@ -140,6 +144,33 @@ export function DataPage({ projectId, autoImportHelp = false, autoKdp = false }:
             References (.csv)
           </button>
         </div>
+        {book && chapters.length > 0 && (
+          <div className="one-chapter">
+            <h3>One chapter</h3>
+            <div className="row gap wrap">
+              <select aria-label="Chapter to download" value={chapter?.id} onChange={(e) => setChapterId(e.target.value)}>
+                {chapters.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title}
+                  </option>
+                ))}
+              </select>
+              <button
+                disabled={!!busy || !chapter}
+                onClick={() => run('Chapter export', async () => void (await saveFile(await exportDocx(projectId, book.id, undefined, chapter!.id), `${fileSafe(book.title)} - ${fileSafe(chapter!.title)}.docx`, DOCX_MIME)))}
+              >
+                Word (.docx)
+              </button>
+              <button
+                disabled={!!busy || !chapter}
+                onClick={() => run('Chapter export', async () => void (await saveFile(await exportText(projectId, book.id, undefined, chapter!.id), `${fileSafe(book.title)} - ${fileSafe(chapter!.title)}.txt`, 'text/plain')))}
+              >
+                Plain text (.txt)
+              </button>
+            </div>
+            <p className="muted small">Just that chapter, without the title page or book pages. Also in each chapter’s ⋯ menu in the chapter list.</p>
+          </div>
+        )}
         {busy && busy !== 'Backup' && <p className="muted small" aria-live="polite">{busy}…</p>}
       </section>
 

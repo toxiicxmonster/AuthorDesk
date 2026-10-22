@@ -143,12 +143,21 @@ export async function exportMarkdownZip(projectId: string, pagesFor: (bookId: st
   return zipSync(files);
 }
 
-/** Plain-text manuscript for a book. */
-export async function exportText(projectId: string, bookId: string, pages: ExtraPages = NO_PAGES): Promise<string> {
+/** The whole book, or only the chapter `chapterId` (then without the title page and book pages). */
+function manuscriptPart(data: ProjectData, bookId: string, chapterId?: string) {
+  const m = bookManuscript(data, bookId);
+  if (!chapterId) return m;
+  const one = m.chapters.filter((c) => c.chapter.id === chapterId);
+  if (!one.length) throw new Error('Chapter not found');
+  return { ...m, chapters: one };
+}
+
+/** Plain-text manuscript for a book, or for one of its chapters. */
+export async function exportText(projectId: string, bookId: string, pages: ExtraPages = NO_PAGES, chapterId?: string): Promise<string> {
   const data = await collectProject(projectId);
-  const { book, chapters } = bookManuscript(data, bookId);
-  const out = [book.title.toUpperCase(), book.subtitle, ''].filter((x, i) => x || i === 2);
-  const { front, back } = extraPageList(pages);
+  const { book, chapters } = manuscriptPart(data, bookId, chapterId);
+  const out = chapterId ? [] : [book.title.toUpperCase(), book.subtitle, ''].filter((x, i) => x || i === 2);
+  const { front, back } = extraPageList(chapterId ? NO_PAGES : pages);
   for (const p of front) out.push('', p.text, '');
   for (const { chapter, scenes } of chapters) {
     out.push('', '', chapter.title, '');
@@ -158,14 +167,14 @@ export async function exportText(projectId: string, bookId: string, pages: Extra
     });
   }
   for (const p of back) out.push('', '', p.title.toUpperCase(), '', p.text);
-  return out.join('\n').replace(/\n{4,}/g, '\n\n\n') + '\n';
+  return out.join('\n').replace(/\n{4,}/g, '\n\n\n').replace(/^\n+/, '') + '\n';
 }
 
-/** DOCX manuscript for a book (standard manuscript-style: chapters start on a new page). */
-export async function exportDocx(projectId: string, bookId: string, pages: ExtraPages = NO_PAGES): Promise<Blob> {
+/** DOCX manuscript for a book (standard manuscript-style: chapters start on a new page), or for one of its chapters. */
+export async function exportDocx(projectId: string, bookId: string, pages: ExtraPages = NO_PAGES, chapterId?: string): Promise<Blob> {
   const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, PageBreak } = await import('docx');
   const data = await collectProject(projectId);
-  const { book, chapters } = bookManuscript(data, bookId);
+  const { book, chapters } = manuscriptPart(data, bookId, chapterId);
 
   const runs = (n: PmNode): InstanceType<typeof TextRun>[] => {
     if (n.type === 'text') {
@@ -196,21 +205,21 @@ export async function exportDocx(projectId: string, bookId: string, pages: Extra
     }
   };
 
-  paras.push(new Paragraph({ children: [new TextRun({ text: book.title, size: 48, bold: true })], alignment: AlignmentType.CENTER, spacing: { before: 3000 } }));
-  if (book.subtitle) paras.push(new Paragraph({ children: [new TextRun({ text: book.subtitle, size: 32 })], alignment: AlignmentType.CENTER }));
+  if (!chapterId) paras.push(new Paragraph({ children: [new TextRun({ text: book.title, size: 48, bold: true })], alignment: AlignmentType.CENTER, spacing: { before: 3000 } }));
+  if (book.subtitle && !chapterId) paras.push(new Paragraph({ children: [new TextRun({ text: book.subtitle, size: 32 })], alignment: AlignmentType.CENTER }));
   const textParas = (text: string, italics = false, center = false) =>
     text
       .trim()
       .split(/\n+/)
       .map((line) => new Paragraph({ children: [new TextRun({ text: line, italics })], alignment: center ? AlignmentType.CENTER : undefined, spacing: { line: 480 } }));
-  const { front, back } = extraPageList(pages);
+  const { front, back } = extraPageList(chapterId ? NO_PAGES : pages);
   for (const p of front) {
     paras.push(new Paragraph({ children: [new PageBreak()] }));
     paras.push(new Paragraph({ text: '', spacing: { before: 2400 } }));
     paras.push(...textParas(p.text, true, true));
   }
   for (const { chapter, scenes } of chapters) {
-    paras.push(new Paragraph({ children: [new PageBreak()] }));
+    if (!chapterId) paras.push(new Paragraph({ children: [new PageBreak()] }));
     paras.push(new Paragraph({ text: chapter.title, heading: HeadingLevel.HEADING_1, alignment: AlignmentType.CENTER, spacing: { before: 1200, after: 600 } }));
     scenes.forEach((s, i) => {
       if (i > 0) paras.push(new Paragraph({ children: [new TextRun('* * *')], alignment: AlignmentType.CENTER, spacing: { before: 240, after: 240 } }));
@@ -224,7 +233,7 @@ export async function exportDocx(projectId: string, bookId: string, pages: Extra
   }
   const doc = new Document({
     creator: 'AuthorDesk',
-    title: book.title,
+    title: chapterId ? `${book.title}: ${chapters[0].chapter.title}` : book.title,
     styles: { default: { document: { run: { font: 'Times New Roman', size: 24 } } } },
     sections: [{ children: paras }],
   });

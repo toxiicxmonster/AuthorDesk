@@ -148,6 +148,8 @@ If you change the book later, export again and re-upload; KDP replaces the old f
 
 **Backup** → **Save backup** regularly and keep copies elsewhere (USB drive, cloud folder). To restore: **Restore an AuthorDesk backup** → choose the file → review → Restore, Merge, or Import as a copy. Exports to Word, text, Markdown, JSON and CSV are there too, plus **Outline (.docx)**: your plan to read or print, with each chapter's summary and plan, then each scene's point of view, place, time, word count, summary and notes, plan points marked ☐ or ☑ (and any plan lines still typed in the text).
 
+**One chapter at a time:** under *One chapter* on the Backup page, pick a chapter and choose *Word (.docx)* or *Plain text (.txt)*; or use *Download as Word* / *Download as text* in that chapter's ⋯ menu in the chapter list. You get just that chapter, with its title and scene breaks, and no title page or book pages. Handy for sending one chapter to a reader or editor.
+
 ## Keyboard shortcuts
 
 | Keys | Action |

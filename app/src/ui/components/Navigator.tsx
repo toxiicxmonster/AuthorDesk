@@ -27,6 +27,8 @@ import { flushAllEdits } from '../../editor/EditorContext';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../storage/db';
 import { withoutChapterNumber } from '../../importExport/publish';
+import { exportDocx, exportText } from '../../importExport/exporters';
+import { DOCX_MIME, fileSafe, saveFile } from '../../importExport/download';
 
 interface Props {
   projectId: string;
@@ -78,6 +80,19 @@ export function Navigator({ projectId, books, book, tree, currentSceneId }: Prop
   const pinned = tree.chapters.filter((c) => c.pinned);
   const chapterTitle = (id: string) => tree.chapters.find((c) => c.id === id)?.title ?? '';
   const partTitle = (id: string | null) => tree.parts.find((p) => p.id === id)?.title ?? null;
+
+  /** Saves one chapter on its own, as a Word or plain-text file. */
+  const downloadChapter = async (c: Chapter, kind: 'docx' | 'txt') => {
+    if (!book) return;
+    try {
+      await flushAllEdits();
+      const name = `${fileSafe(book.title)} - ${fileSafe(c.title)}.${kind}`;
+      if (kind === 'docx') await saveFile(await exportDocx(projectId, book.id, undefined, c.id), name, DOCX_MIME);
+      else await saveFile(await exportText(projectId, book.id, undefined, c.id), name, 'text/plain');
+    } catch (e) {
+      reportError(e, 'Chapter download failed');
+    }
+  };
 
   const addChapter = async (atIndex?: number) => {
     if (!book) return;
@@ -405,6 +420,8 @@ export function Navigator({ projectId, books, book, tree, currentSceneId }: Prop
                     },
                     { label: 'Insert chapter after', run: () => void addChapter(tree.chapters.indexOf(c) + 1) },
                     { label: c.pinned ? 'Unpin' : 'Pin', run: () => void updateRecord('chapters', c.id, { pinned: !c.pinned }) },
+                    { label: 'Download as Word (.docx)', run: () => void downloadChapter(c, 'docx') },
+                    { label: 'Download as text (.txt)', run: () => void downloadChapter(c, 'txt') },
                     ...tree.parts.map((p) => ({
                       label: c.partId === p.id ? `✓ In ${p.title}` : `Put in ${p.title}`,
                       run: () => void updateRecord('chapters', c.id, { partId: c.partId === p.id ? null : p.id }),

@@ -1,5 +1,5 @@
 import { resetDbForTests, db } from '../src/storage/db';
-import { createProject, createBook, updateRecord, saveSceneContent } from '../src/storage/repo';
+import { createProject, createBook, createChapter, createScene, updateRecord, saveSceneContent } from '../src/storage/repo';
 import { adoptLegacyBookPages, deleteBookPage, newBookPage, restoreBookPage, saveBookPage } from '../src/storage/bookPages';
 import { pageChoices, projectPages, resolveExtraPages, defaultPage, NO_EXTRA_PAGES } from '../src/domain/bookPages';
 import { exportMarkdownZip, exportText } from '../src/importExport/exporters';
@@ -93,5 +93,21 @@ describe('Dedication & About the Author pages', () => {
     const model = buildPublishModel(b, [], { ...DEFAULT_PUBLISH_OPTIONS }, pages);
     expect(model.info.dedication).toBe('For Sam');
     expect(model.info.aboutAuthor).toBe('I live by the sea.');
+  });
+});
+
+describe('One chapter export', () => {
+  it('saves just that chapter, without the title page or book pages', async () => {
+    const { project, book } = await createProject('P', { bookTitle: 'My Book' });
+    const first = (await db.scenes.where('projectId').equals(project.id).toArray())[0];
+    await saveSceneContent(first.id, plainTextToDoc('It began.'));
+    const two = await createChapter(project.id, book.id, 'The Lamp', { withScene: false });
+    await createScene(project.id, two.id, 'Night', plainTextToDoc('The lamp went out.'));
+    await createScene(project.id, two.id, 'Morning', plainTextToDoc('Dawn came.'));
+    const pages = { ...NO_EXTRA_PAGES, dedication: 'For Sam' };
+
+    const txt = await exportText(project.id, book.id, pages, two.id);
+    expect(txt).toBe('The Lamp\n\nThe lamp went out.\n\n* * *\n\nDawn came.\n');
+    await expect(exportText(project.id, book.id, pages, 'missing')).rejects.toThrow('Chapter not found');
   });
 });
