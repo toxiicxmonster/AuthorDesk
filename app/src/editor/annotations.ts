@@ -168,6 +168,49 @@ export function listComments(doc: PmNode): SceneComment[] {
   return [...byId.values()].sort((a, b) => a.from - b.from);
 }
 
+type JsonNode = { type?: string; text?: string; marks?: { type: string; attrs?: Record<string, unknown> }[]; content?: JsonNode[] };
+
+/** A comment found in a saved scene (its TipTap JSON), with the words it covers. */
+export type SavedComment = CommentAttrs & { quote: string };
+
+/** The comments in a saved scene, in reading order, without an editor (for the book-wide list). */
+export function commentsInDoc(doc: unknown): SavedComment[] {
+  const byId = new Map<string, SavedComment>();
+  let lastId = '';
+  const walk = (n: JsonNode) => {
+    if (n.type === 'text') {
+      const here = (n.marks ?? []).filter((m) => m.type === 'comment' && m.attrs?.id);
+      for (const m of here) {
+        const a = m.attrs as unknown as CommentAttrs;
+        const cur = byId.get(a.id);
+        if (cur) cur.quote += (lastId === a.id ? '' : ' ') + (n.text ?? '');
+        else byId.set(a.id, { id: a.id, text: a.text ?? '', author: a.author ?? '', at: a.at ?? '', quote: n.text ?? '' });
+      }
+      lastId = here.length ? String(here[here.length - 1].attrs!.id) : '';
+      return;
+    }
+    lastId = '';
+    for (const c of n.content ?? []) walk(c);
+  };
+  if (doc && typeof doc === 'object') walk(doc as JsonNode);
+  return [...byId.values()];
+}
+
+/** A saved scene with one comment taken off (its words stay), for resolving a comment in a scene that isn't open. */
+export function withoutComment<T>(doc: T, id: string): T {
+  const strip = (n: JsonNode): JsonNode => {
+    const out: JsonNode = { ...n };
+    if (n.marks) {
+      const marks = n.marks.filter((m) => !(m.type === 'comment' && m.attrs?.id === id));
+      if (marks.length) out.marks = marks;
+      else delete out.marks;
+    }
+    if (n.content) out.content = n.content.map(strip);
+    return out;
+  };
+  return strip(doc as JsonNode) as T;
+}
+
 /** Comment and highlight counts in a saved scene (its TipTap JSON), without an editor. */
 export function annotationCounts(doc: unknown): { comments: number; highlights: number } {
   const ids = new Set<string>();

@@ -6,13 +6,18 @@ import {
   HIGHLIGHT_COLORS,
   HIGHLIGHT_LABELS,
   listComments,
+  withoutComment,
+  type CommentAttrs,
   type HighlightColor,
-  type SceneComment,
 } from './annotations';
 import { useEditorCtx } from './EditorContext';
 import { Modal, relativeTime } from '../ui/components/common';
 import { Icon } from '../ui/components/Icon';
 import { toast } from '../ui/store';
+import { href, navigate, useRoute } from '../ui/router';
+import { useBookComments } from '../ui/data';
+import { saveSceneContent } from '../storage/repo';
+import type { Scene } from '../domain/schema';
 
 /** The colour the highlighter last used, so one click (or Ctrl+Alt+H) repeats it. */
 const LAST_KEY = 'authordesk:highlight';
@@ -221,7 +226,7 @@ export function CommentDialog({
   );
 }
 
-function CommentBody({ c }: { c: SceneComment }) {
+function CommentBody({ c }: { c: CommentAttrs }) {
   return (
     <>
       <p className="comment-text">{c.text}</p>
@@ -295,11 +300,31 @@ export function CommentPopover({
   );
 }
 
-/** Side panel → Comments: every comment in the open scene, in order. */
+const shortQuote = (q: string) => `“${q.length > 80 ? `${q.slice(0, 77)}…` : q}”`;
+
+/** Selects a comment's words in the editor and scrolls to them. */
+function showComment(editor: Editor, id: string): boolean {
+  const c = listComments(editor.state.doc).find((x) => x.id === id);
+  if (!c) return false;
+  editor
+    .chain()
+    .focus()
+    .command(({ tr }) => {
+      tr.setSelection(TextSelection.create(tr.doc, c.from, c.to)).scrollIntoView();
+      return true;
+    })
+    .run();
+  return true;
+}
+
+/** Side panel → Comments: every comment in the open scene, or in the whole book, in reading order. */
 export function CommentsPanel() {
   const { editor } = useEditorCtx();
+  const route = useRoute();
   const [, force] = useState(0);
   const [editing, setEditing] = useState<CommentTarget | null>(null);
+  const [scope, setScope] = useState<'scene' | 'book'>('scene');
+  const sceneId = route.view === 'write' ? route.itemId : null;
   useEffect(() => {
     if (!editor) return;
     const f = () => force((n) => n + 1);
@@ -308,60 +333,127 @@ export function CommentsPanel() {
       editor.off('transaction', f);
     };
   }, [editor]);
+  // Arriving from the book-wide list (…?comment=<id>): show that comment once the scene is open, then drop the
+  // parameter so it doesn't jump there again.
+  const wanted = route.params.get('comment');
+  useEffect(() => {
+    if (!editor || !wanted || !showComment(editor, wanted)) return;
+    history.replaceState(null, '', href(route.projectId, route.view, route.itemId));
+  }, [editor, wanted, route.projectId, route.view, route.itemId]);
   if (!editor) return <p className="muted">Open a scene to see its comments.</p>;
   const comments = listComments(editor.state.doc);
-  const go = (c: SceneComment) => {
-    editor
-      .chain()
-      .focus()
-      .command(({ tr }) => {
-        tr.setSelection(TextSelection.create(tr.doc, c.from, c.to)).scrollIntoView();
-        return true;
-      })
-      .run();
-  };
   return (
     <div className="comments-panel">
-      <div className="row gap">
-        <button
-          onClick={() => {
-            const t = newCommentTarget(editor);
-            if (t) setEditing(t);
-          }}
-        >
-          + Comment on the selection
+      <div className="seg" role="tablist" aria-label="Comments in">
+        <button role="tab" aria-selected={scope === 'scene'} className={scope === 'scene' ? 'on' : ''} onClick={() => setScope('scene')}>
+          This scene
+        </button>
+        <button role="tab" aria-selected={scope === 'book'} className={scope === 'book' ? 'on' : ''} onClick={() => setScope('book')}>
+          Whole book
         </button>
       </div>
-      <p className="muted small">
-        Notes pinned to words in this scene, like comments in Word. Select some words and press Ctrl+Alt+M (or
-        use the toolbar). They’re only for you and never appear in an export.
-      </p>
-      {!comments.length && <p className="muted">No comments in this scene.</p>}
-      <ul className="sugg-list">
-        {comments.map((c) => (
-          <li key={c.id} className="sugg comment-item">
-            <button className="sugg-main" onClick={() => go(c)} title="Show it in the scene">
-              <span className="muted small block comment-quote">
-                “{c.quote.length > 80 ? `${c.quote.slice(0, 77)}…` : c.quote}”
-              </span>
-              <CommentBody c={c} />
+      {scope === 'book' ? (
+        <BookComments editor={editor} projectId={route.projectId} sceneId={sceneId} onEdit={setEditing} />
+      ) : (
+        <>
+          <div className="row gap">
+            <button
+              onClick={() => {
+                const t = newCommentTarget(editor);
+                if (t) setEditing(t);
+              }}
+            >
+              + Comment on the selection
             </button>
-            <div className="row gap">
-              <button
-                className="small"
-                onClick={() => setEditing({ mode: 'edit', id: c.id, text: c.text, quote: c.quote })}
-              >
-                Edit
-              </button>
-              <button className="small" onClick={() => editor.chain().focus().removeComment(c.id).run()}>
-                Resolve
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
+          </div>
+          <p className="muted small">
+            Notes pinned to words in this scene, like comments in Word. Select some words and press Ctrl+Alt+M (or
+            use the toolbar). They’re only for you and never appear in an export.
+          </p>
+          {!comments.length && <p className="muted">No comments in this scene.</p>}
+          <ul className="sugg-list">
+            {comments.map((c) => (
+              <li key={c.id} className="sugg comment-item">
+                <button className="sugg-main" onClick={() => showComment(editor, c.id)} title="Show it in the scene">
+                  <span className="muted small block comment-quote">{shortQuote(c.quote)}</span>
+                  <CommentBody c={c} />
+                </button>
+                <div className="row gap">
+                  <button className="small" onClick={() => setEditing({ mode: 'edit', id: c.id, text: c.text, quote: c.quote })}>
+                    Edit
+                  </button>
+                  <button className="small" onClick={() => editor.chain().focus().removeComment(c.id).run()}>
+                    Resolve
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {editing && <CommentDialog editor={editor} target={editing} onClose={() => setEditing(null)} />}
     </div>
+  );
+}
+
+/**
+ * Every comment in the book, by chapter. The open scene's come from the editor (so unsaved changes show); the rest
+ * from the saved scenes. Resolving one in another scene takes the comment off its saved text, with Undo.
+ */
+function BookComments({ editor, projectId, sceneId, onEdit }: { editor: Editor; projectId: string | null; sceneId: string | null; onEdit: (t: CommentTarget) => void }) {
+  const groups = useBookComments(sceneId);
+  if (!groups) return <p className="muted small">Loading…</p>;
+  const live = listComments(editor.state.doc);
+  // The open scene's list is the editor's (it is saved a moment after each change).
+  const total = groups.flatMap((g) => g.scenes).reduce((n, s) => n + (s.scene.id === sceneId ? live.length : s.comments.length), 0);
+  const resolveSaved = async (scene: Scene, id: string) => {
+    const before = scene.content;
+    await saveSceneContent(scene.id, withoutComment(before, id));
+    toast('Comment resolved', { action: { label: 'Undo', run: () => void saveSceneContent(scene.id, before) } });
+  };
+  return (
+    <>
+      <p className="muted small">
+        {total ? `${total} comment${total === 1 ? '' : 's'} in this book.` : 'No comments anywhere in this book yet.'} Click one to open its scene there.
+      </p>
+      {groups.map((g) => (
+        <section key={g.chapter.id} className="comments-chapter">
+          <h4 className="small">{g.chapter.title}</h4>
+          {g.scenes.map(({ scene, comments }) => {
+            const open = scene.id === sceneId;
+            const list = open ? live : comments;
+            if (!list.length) return null;
+            return (
+              <ul key={scene.id} className="sugg-list">
+                {g.scenes.length > 1 && <li className="muted small comments-scene">{scene.title}</li>}
+                {list.map((c) => (
+                  <li key={c.id} className="sugg comment-item">
+                    <button
+                      className="sugg-main"
+                      onClick={() => (open ? showComment(editor, c.id) : navigate(projectId, 'write', scene.id, { comment: c.id }))}
+                      title={open ? 'Show it in the scene' : 'Open this scene at the comment'}
+                    >
+                      <span className="muted small block comment-quote">{shortQuote(c.quote)}</span>
+                      <CommentBody c={c} />
+                    </button>
+                    <div className="row gap">
+                      {open && (
+                        <button className="small" onClick={() => onEdit({ mode: 'edit', id: c.id, text: c.text, quote: c.quote })}>
+                          Edit
+                        </button>
+                      )}
+                      <button className="small" onClick={() => (open ? editor.chain().focus().removeComment(c.id).run() : void resolveSaved(scene, c.id))}>
+                        Resolve
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            );
+          })}
+        </section>
+      ))}
+    </>
   );
 }
 

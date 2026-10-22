@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../storage/db';
 import type { Book, Chapter, Part, Project, ReferenceEntry, Scene, TableTypes } from '../domain/schema';
+import { commentsInDoc, type SavedComment } from '../editor/annotations';
 
 const live = <T>(r: T) => !(r as { archivedAt?: string | null }).archivedAt;
 const byOrder = (a: { order: number }, b: { order: number }) => a.order - b.order;
@@ -104,4 +105,29 @@ export function getRecent(projectId: string): string[] {
   } catch {
     return [];
   }
+}
+
+export interface ChapterComments {
+  chapter: Chapter;
+  scenes: { scene: Scene; comments: SavedComment[] }[];
+}
+
+/** Every comment in the book a scene belongs to, by chapter and scene in reading order (only those with comments). */
+export function useBookComments(sceneId: string | null): ChapterComments[] | undefined {
+  return useLiveQuery(async () => {
+    const scene = sceneId ? await db.scenes.get(sceneId) : undefined;
+    const chapter = scene ? await db.chapters.get(scene.chapterId) : undefined;
+    if (!chapter) return [];
+    const chapters = (await db.chapters.where('bookId').equals(chapter.bookId).toArray()).filter(live).sort(byOrder);
+    const scenes = (await db.scenes.where('chapterId').anyOf(chapters.map((c) => c.id)).toArray()).filter(live).sort(byOrder);
+    return chapters
+      .map((c) => ({
+        chapter: c,
+        scenes: scenes
+          .filter((s) => s.chapterId === c.id)
+          .map((s) => ({ scene: s, comments: commentsInDoc(s.content) }))
+          .filter((x) => x.comments.length),
+      }))
+      .filter((g) => g.scenes.length);
+  }, [sceneId]);
 }

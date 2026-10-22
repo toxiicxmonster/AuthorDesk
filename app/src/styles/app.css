@@ -4174,3 +4174,11 @@ html[data-bg-mode] .page > p,
 html[data-bg-mode] .dash-foot {
   text-shadow: 0 0 3px var(--halo, var(--bg)), 0 0 8px var(--halo, var(--bg)), 0 0 14px var(--halo, var(--bg));
 }
+/* Comments → Whole book: a heading per chapter, the scene name when a chapter has several. */
+.comments-chapter h4 {
+  margin: 0.8rem 0 0.2rem;
+}
+.comments-scene {
+  list-style: none;
+  padding: 0.2rem 0;
+}
