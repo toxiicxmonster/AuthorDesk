@@ -26,6 +26,8 @@ interface UiState {
   saveStatus: SaveStatus;
   saveError: string | null;
   focusMode: boolean;
+  /** Clean reading: highlights, comments and proofreading marks hidden, to re-read the page as a reader would. */
+  cleanRead: boolean;
   online: boolean;
   toasts: Toast[];
   dialog: DialogRequest | null;
@@ -47,6 +49,7 @@ let state: UiState = {
   saveStatus: 'saved',
   saveError: null,
   focusMode: false,
+  cleanRead: false,
   online: typeof navigator === 'undefined' ? true : navigator.onLine,
   toasts: [],
   dialog: null,

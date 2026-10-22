@@ -57,6 +57,7 @@ interface Props {
 export function SceneEditor({ scene, chapterOtherWords, bookOtherWords, onEditor, onProofread, proofRequest, initialFind }: Props) {
   const settings = useSettings();
   const focusMode = useUi((s) => s.focusMode);
+  const cleanRead = useUi((s) => s.cleanRead);
   const dirty = useRef(false);
   const saveTimer = useRef<number | undefined>(undefined);
   const proofTimer = useRef<number | undefined>(undefined);
@@ -232,6 +233,9 @@ export function SceneEditor({ scene, chapterOtherWords, bookOtherWords, onEditor
       } else if (mod && e.altKey && e.key.toLowerCase() === 'f') {
         e.preventDefault();
         setUi((s) => ({ focusMode: !s.focusMode }));
+      } else if (mod && e.altKey && e.key.toLowerCase() === 'r') {
+        e.preventDefault();
+        setUi((s) => ({ cleanRead: !s.cleanRead }));
       } else if (mod && e.altKey && e.key.toLowerCase() === 'h' && editor) {
         e.preventDefault();
         applyHighlight(editor, lastHighlight());
@@ -254,6 +258,8 @@ export function SceneEditor({ scene, chapterOtherWords, bookOtherWords, onEditor
   }, [save, popover, commentPop, editor]);
 
   const onEditorClick = (e: React.MouseEvent) => {
+    // Clean reading hides the marks, so clicking where one sits shouldn't open it.
+    if (cleanRead) return;
     const target = e.target as HTMLElement;
     const ref = target.closest('.ref-link') as HTMLElement | null;
     if (ref?.dataset.refId) {
@@ -304,7 +310,7 @@ export function SceneEditor({ scene, chapterOtherWords, bookOtherWords, onEditor
   if (!editor) return null;
 
   return (
-    <div className={`editor-wrap${focusMode ? ' focus' : ''}`} ref={wrapRef}>
+    <div className={`editor-wrap${focusMode ? ' focus' : ''}${cleanRead ? ' clean-read' : ''}`} ref={wrapRef}>
       <Toolbar
         editor={editor}
         projectId={scene.projectId}
@@ -412,7 +418,7 @@ export function SceneEditor({ scene, chapterOtherWords, bookOtherWords, onEditor
           />
         )}
       </div>
-      {settings.pacingStrip && !focusMode && <PacingStrip editor={editor} pageRef={pageRef} />}
+      {settings.pacingStrip && !focusMode && !cleanRead && <PacingStrip editor={editor} pageRef={pageRef} />}
       </div>
       <footer className="editor-footer" aria-live="polite">
         <span title="Words in selection">{selWords ? `${selWords.toLocaleString()} selected · ` : ''}</span>
@@ -461,6 +467,7 @@ function Toolbar({
 }) {
   // Labels shrink, then go (icons only, names as tooltips) when the toolbar is narrow; re-measured when buttons come and go.
   const sprint = useSprint();
+  const cleanRead = useUi((s) => s.cleanRead);
   const fit = useFitNav<HTMLDivElement>([!!sprint, !!sprint?.done, editor.isActive('refLink')]);
   const [, force] = useState(0);
   useEffect(() => {
@@ -510,6 +517,7 @@ function Toolbar({
       {btn(<Icon name="search" size={16} />, 'Find', 'Find & replace in this scene (Ctrl+F)', false, onFind)}
       {btn(<Icon name="camera" size={16} />, 'Snapshot', 'Save a copy of this scene as it is now (see Versions)', false, onSnapshot)}
       {btn(<Icon name="write" size={16} />, 'AI Editor', 'Rewrite, smooth or tighten the selected passage (suggestions only, on this computer)', false, () => setUi({ rightOpen: true, rightTab: 'ai' }))}
+      {btn(<Icon name="eye" size={16} />, 'Clean read', 'Hide highlights, comments and proofreading marks to re-read the page as a reader would (Ctrl+Alt+R)', cleanRead, () => setUi((s) => ({ cleanRead: !s.cleanRead })))}
       {btn(<Icon name="focus" size={16} />, 'Focus', 'Hide everything except your page (Ctrl+Alt+F, Esc to leave)', false, () => setUi((s) => ({ focusMode: !s.focusMode })))}
       <SprintButton projectId={projectId} />
     </div>

@@ -133,6 +133,7 @@ A full walk-through is in the [**user guide**](docs/user-guide.md).
 | Alt+PageDown / PageUp | Next / previous chapter |
 | Alt+Shift+PageDown / PageUp | Next / previous scene |
 | Ctrl+Alt+F | Focus mode (Esc exits) |
+| Ctrl+Alt+R | Clean reading: hide highlights, comments and proofreading marks to re-read the page |
 | Ctrl+\\ | Show or hide the chapter list |
 | F1 or ? | Help |
 | Ctrl+= / Ctrl+- / Ctrl+0 | Zoom in / out / reset |

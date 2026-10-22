@@ -4182,3 +4182,14 @@ html[data-bg-mode] .dash-foot {
   list-style: none;
   padding: 0.2rem 0;
 }
+/* Clean reading (Ctrl+Alt+R): the page as a reader would see it. Highlights, comments and proofreading marks are
+   hidden, not removed, and so are the dotted underlines of links to entries. */
+.clean-read .pr,
+.clean-read .cmt,
+.clean-read mark.hl,
+.clean-read .ref-link {
+  background: none !important;
+  text-decoration: none !important;
+  border-bottom: none !important;
+  cursor: text;
+}

@@ -300,6 +300,8 @@ export function CommentPopover({
   );
 }
 
+const SCOPE_KEY = 'authordesk:comments-scope';
+
 const shortQuote = (q: string) => `“${q.length > 80 ? `${q.slice(0, 77)}…` : q}”`;
 
 /** Selects a comment's words in the editor and scrolls to them. */
@@ -323,7 +325,22 @@ export function CommentsPanel() {
   const route = useRoute();
   const [, force] = useState(0);
   const [editing, setEditing] = useState<CommentTarget | null>(null);
-  const [scope, setScope] = useState<'scene' | 'book'>('scene');
+  // Remembered, so working down the book's comments doesn't fall back to "This scene" each time one opens a scene.
+  const [scope, setScopeState] = useState<'scene' | 'book'>(() => {
+    try {
+      return localStorage.getItem(SCOPE_KEY) === 'book' ? 'book' : 'scene';
+    } catch {
+      return 'scene';
+    }
+  });
+  const setScope = (s: 'scene' | 'book') => {
+    setScopeState(s);
+    try {
+      localStorage.setItem(SCOPE_KEY, s);
+    } catch {
+      /* storage unavailable */
+    }
+  };
   const sceneId = route.view === 'write' ? route.itemId : null;
   useEffect(() => {
     if (!editor) return;
